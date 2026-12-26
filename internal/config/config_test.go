@@ -18,6 +18,7 @@ func TestDefaultIsValid(t *testing.T) {
 func TestLoadProjectConfig(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("LOCALAPPDATA", tmp)
 	t.Setenv("PRINTSTAT_DB_PASSWORD", "s3cret")
 
 	cfg, err := Load(filepath.Join("..", "..", "config.yaml"))
@@ -25,7 +26,11 @@ func TestLoadProjectConfig(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	wantDataDir := filepath.Join(tmp, "printstat")
+	wantDirName := "printstat"
+	if runtime.GOOS == "windows" {
+		wantDirName = "PrintStat"
+	}
+	wantDataDir := filepath.Join(tmp, wantDirName)
 	if cfg.App.DataDir != wantDataDir {
 		t.Errorf("App.DataDir = %q, want %q", cfg.App.DataDir, wantDataDir)
 	}
@@ -112,7 +117,7 @@ func TestLoadNormalizesDriverAndResolvesSQLitePath(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "xdg"))
 	path := filepath.Join(tmp, "config.yaml")
 	absPath := filepath.Join(tmp, "custom dir", "my.sqlite")
-	data := []byte("database:\n  driver: \" SQLITE \"\n  path: \"" + absPath + "\"\n")
+	data := []byte("database:\n  driver: \" SQLITE \"\n  path: \"" + filepath.ToSlash(absPath) + "\"\n")
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -258,6 +263,7 @@ func TestDefaultConfigPathAndEnsureDefaultConfig(t *testing.T) {
 func TestUpdateFileSettingsPreservesCommentsAndOtherFields(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "xdg"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(tmp, "local"))
 	path := filepath.Join(tmp, "config.yaml")
 	original := `# заголовок конфигурации
 app:
@@ -321,7 +327,11 @@ notifications:
 	if cfg.App.Name != "Мой PrintStat" || cfg.Database.Password != "keep-me" {
 		t.Errorf("other fields changed: %+v / %q", cfg.App, cfg.Database.Password)
 	}
-	wantDB := filepath.Join(tmp, "xdg", "printstat", "custom.db")
+	wantDataDir := filepath.Join(tmp, "xdg", "printstat")
+	if runtime.GOOS == "windows" {
+		wantDataDir = filepath.Join(tmp, "local", "PrintStat")
+	}
+	wantDB := filepath.Join(wantDataDir, "custom.db")
 	if cfg.Database.Path != wantDB {
 		t.Errorf("Database.Path = %q, want %q", cfg.Database.Path, wantDB)
 	}

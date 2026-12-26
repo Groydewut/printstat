@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -178,6 +179,9 @@ func TestResolveConfigPathCreatesDefaultOnFirstRun(t *testing.T) {
 		t.Errorf("пароль по умолчанию должен быть пустым, получено %q", cfg.Database.Password)
 	}
 	wantDataDir := filepath.Join(tmp, "xdg", "printstat")
+	if runtime.GOOS == "windows" {
+		wantDataDir = filepath.Join(tmp, "local", "PrintStat")
+	}
 	if err := os.MkdirAll(wantDataDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
