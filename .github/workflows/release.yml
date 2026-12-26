@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Windows release
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Проверить тег и вычислить версию
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?$') {
+            throw "Тег релиза должен иметь вид vX.Y.Z или vX.Y.Z-rc.1, получено: $tag"
+          }
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "VERSION=$($tag.Substring(1))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NUMERIC_VERSION=$($Matches[1])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Тесты фронтенда и сборка dist
+        working-directory: frontend
+        run: |
+          npm test
+          npm run build
+      - name: go test
+        run: go test -count=1 ./...
+      - name: Обновить версию в метаданных сборки
+        shell: pwsh
+        run: |
+          node -e "const fs=require('fs'); const p='wails.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.info.productVersion=process.env.NUMERIC_VERSION; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\n');"
+          node -e "const fs=require('fs'); const p='frontend/package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.version=process.env.NUMERIC_VERSION; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\n');"
+      - name: Установка Wails CLI v2.17.0
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+      - name: Сборка PrintStat.exe
+        shell: pwsh
+        run: |
+          $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
+          wails build -platform windows/amd64 -nosyncgomod -skipbindings -trimpath -ldflags "-X main.version=$env:VERSION"
+          if (!(Test-Path "build\bin\PrintStat.exe")) { throw "Сборка не создала build\bin\PrintStat.exe" }
+      - name: Подготовка артефактов
+        shell: pwsh
+        run: |
+          $version = $env:VERSION
+          $zip = "PrintStat-$version-windows-amd64.zip"
+          $exe = "PrintStat-$version-windows-amd64.exe"
+
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Copy-Item build\bin\PrintStat.exe stage\PrintStat.exe
+          Copy-Item README.md, LICENSE stage\
+          New-Item -ItemType Directory -Force stage\docs | Out-Null
+          Copy-Item docs\USER_GUIDE.md stage\docs\
+          Copy-Item docs\screenshots stage\docs\screenshots -Recurse
+          Compress-Archive -Path stage\* -DestinationPath $zip -Force
+          Copy-Item build\bin\PrintStat.exe $exe
+
+          $lines = @($zip, $exe) | ForEach-Object {
+            $hash = (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower()
+            "$hash  $_"
+          }
+          $lines | Set-Content -Path SHA256SUMS.txt -Encoding ascii
+
+          "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Создать черновик релиза
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create $env:TAG $env:ZIP $env:EXE SHA256SUMS.txt `
+            --draft `
+            --title "PrintStat $env:TAG" `
+            --generate-notes

@@ -1,0 +1,26 @@
+name: Feature request
+description: Предложить новую возможность или улучшение
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу это решает?
+      description: Опишите ситуацию и что сейчас мешает
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Рассмотренные альтернативы
+  - type: textarea
+    id: context
+    attributes:
+      label: Дополнительный контекст
+      description: Версия Windows, окружение печати, скриншоты — если уместно

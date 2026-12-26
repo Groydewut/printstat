@@ -1,0 +1,76 @@
+name: Bug report
+description: Сообщить об ошибке в PrintStat
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Не прикладывайте `config.yaml` с паролями, дампы БД и конфиденциальные данные.
+        Для уязвимостей используйте приватный отчёт через вкладку Security, а не этот шаблон.
+  - type: input
+    id: version
+    attributes:
+      label: Версия PrintStat
+      description: Вывод `PrintStat.exe -version` или имя скачанного файла
+      placeholder: "PrintStat 0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Версия Windows
+      placeholder: "Windows 11 24H2 x64"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Как запущен
+      options:
+        - ZIP / portable exe
+        - Собрано из исходников
+        - Другое
+    validations:
+      required: true
+  - type: input
+    id: printers
+    attributes:
+      label: Принтеры и подключение
+      description: Модель, драйвер, USB/сеть — если проблема связана со сбором данных
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Запустить PrintStat...
+        2. Напечатать документ...
+        3. Открыть...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Лог и скриншоты
+      description: Фрагмент `%LOCALAPPDATA%\PrintStat\logs\printstat.log` без конфиденциальных данных
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверки
+      options:
+        - label: Я проверил(а), что использую последнюю версию и поискал(а) похожие Issues
+          required: true
+        - label: В отчёте нет паролей, токенов и персональных данных
+          required: true

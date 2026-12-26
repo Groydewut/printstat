@@ -1,0 +1,108 @@
+# PrintStat — конфигурация (Windows / windows-amd64)
+#
+# Пути в этом файле:
+#   * относительные пути (file, spill_file, bookmark_file) разрешаются от app.data_dir;
+#   * app.data_dir = "" => %LOCALAPPDATA%\PrintStat на Windows
+#     (на Linux для разработки: ~/.local/share/printstat);
+#   * database.path (SQLite) относительный путь разрешается от app.data_dir;
+#   * секрет PostgreSQL: переменная окружения PRINTSTAT_DB_PASSWORD имеет приоритет
+#     над database.password.
+# Длительности задаются строками Go: "500ms", "10s", "5m", "1h".
+
+app:
+  name: "PrintStat"
+  data_dir: ""
+  timezone: "Local"              # "Local" или IANA-имя, например "Europe/Moscow"
+  single_instance: true
+
+database:
+  # sqlite — встроенная локальная БД (по умолчанию, ничего устанавливать не нужно);
+  # postgres — опциональный внешний сервер (требует установленный PostgreSQL).
+  driver: "sqlite"
+  path: "printstat.db"           # файл SQLite относительно app.data_dir (или абсолютный путь)
+
+  # Параметры PostgreSQL (используются только при driver: "postgres").
+  host: "127.0.0.1"
+  port: 5432
+  user: "printstat"
+  password: ""                   # задавайте через PRINTSTAT_DB_PASSWORD, не храните в файле
+  dbname: "printstat"
+  sslmode: "disable"             # disable | prefer | require | verify-ca | verify-full
+  connect_timeout: "5s"
+  max_conns: 10
+  min_conns: 1
+  max_conn_lifetime: "30m"
+  max_conn_idle_time: "10m"
+  health_check_period: "30s"
+  auto_migrate: true             # накатывать migrations/*.sql при старте
+
+collector:
+  auto_start: true
+  printers_poll_interval: "10s"  # WMI Win32_Printer -> статусы
+  spooler_poll_interval: "15s"   # WMI Win32_PerfFormattedData_Spooler_PrintQueue -> счётчики
+  status_stale_after: "60s"      # нет ответа WMI дольше этого -> статус Unknown
+  event_log:
+    channel: "Microsoft-Windows-PrintService/Operational"
+    auto_enable: true            # включить канал, если он отключён (нужны права администратора)
+    completed_event_id: 307      # документ напечатан (страницы, размер, пользователь, принтер)
+    error_event_id: 372          # ошибка печати документа
+    start_from: "now"            # now | oldest | bookmark (первый запуск без закладки: now/oldest)
+    bookmark_file: "state/eventlog.bookmark"
+    reconnect_delay: "2s"
+  print_jobs:
+    enabled: true                # WMI-наблюдение за Win32_PrintJob: цвет, копии, старт задания
+    poll_interval: "2s"          # период сверки активных заданий (в дополнение к событиям WMI)
+  snmp:
+    enabled: false               # опционально: точный уровень тонера/чернил сетевых принтеров
+    community: "public"
+    version: "2c"                # 1 | 2c
+    port: 161
+    timeout: "2s"
+    retries: 1
+    poll_interval: "5m"
+
+resilience:
+  buffer_size: 10000             # кольцевой буфер событий в памяти при недоступности БД
+  spill_file: "state/pending_events.jsonl"   # перелив при переполнении буфера / рестарте
+  spill_max_bytes: 52428800      # 50 MiB; при переполнении отбрасываются самые старые записи
+  flush_interval: "2s"           # период попыток дозаписи в БД
+  flush_batch_size: 200          # записей за один batch
+  retry_min_interval: "2s"       # экспоненциальная задержка переподключения
+  retry_max_interval: "60s"
+
+notifications:
+  enabled: true
+  app_id: "PrintStat"
+  min_interval: "10s"            # глобальный антиспам между любыми Toast-уведомлениями
+  low_toner_threshold: 10        # % — событие LowToner
+  notify_on:
+    - "Offline"
+    - "PaperJam"
+    - "Error"
+    - "LowToner"
+
+tray:
+  enabled: true
+  start_minimized: false         # стартовать сразу в трее, не показывая окно
+  close_to_tray: true            # крестик окна сворачивает в трей, сбор продолжается
+  autostart: false               # HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+  tooltip: "PrintStat — мониторинг печати"
+
+ui:
+  title: "PrintStat — статистика печати"
+  width: 1360
+  height: 860
+  min_width: 1100
+  min_height: 720
+  dashboard_days: 30
+  top_limit: 10
+  jobs_page_size: 50
+
+logging:
+  level: "info"                  # debug | info | warn | error
+  console: true
+  file: "logs/printstat.log"     # относительно app.data_dir; "" — без файла
+  max_size_mb: 20                # ротация lumberjack
+  max_backups: 5
+  max_age_days: 30
+  compress: true

@@ -1,0 +1,11 @@
+{
+  "name": "printstat-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PrintStat UI (vanilla JS + ECharts, без сборщика)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

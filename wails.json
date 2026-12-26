@@ -1,0 +1,17 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "PrintStat",
+  "outputfilename": "PrintStat",
+  "frontend:install": "",
+  "frontend:build": "node scripts/build.mjs",
+  "author": {
+    "name": "PrintStat"
+  },
+  "info": {
+    "companyName": "PrintStat",
+    "productName": "PrintStat",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright (c) 2026 PrintStat",
+    "comments": "Монитор статистики использования принтеров"
+  }
+}

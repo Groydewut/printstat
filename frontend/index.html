@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>PrintStat — статистика печати</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Crect x='19' y='11' width='26' height='17' rx='3' fill='%23dbeafe'/%3E%3Crect x='19' y='36' width='26' height='17' rx='3' fill='%23f8fafc'/%3E%3Crect x='10' y='23' width='44' height='24' rx='7' fill='%23fff'/%3E%3Crect x='18' y='30' width='28' height='4' rx='2' fill='%231e3a8a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="38" height="38" fill="none">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#brandGrad)" />
+            <rect x="19" y="11" width="26" height="17" rx="3" fill="#e0e7ff" />
+            <rect x="19" y="36" width="26" height="17" rx="3" fill="#f8fafc" />
+            <rect x="10" y="23" width="44" height="24" rx="7" fill="#ffffff" />
+            <rect x="18" y="30" width="28" height="4" rx="2" fill="#1e3a8a" />
+            <circle cx="48" cy="29" r="2.4" fill="#22c55e" />
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#3b82f6" />
+                <stop offset="0.55" stop-color="#2563eb" />
+                <stop offset="1" stop-color="#4338ca" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-name">PrintStat</h1>
+          <p class="brand-sub">Мониторинг статистики печати</p>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <span id="badge-monitoring" class="pill pill-muted" title="Состояние сбора данных">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="monitoring-text">Подключение…</span>
+        </span>
+        <span id="badge-db" class="pill pill-muted" title="Доступность базы данных">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="db-text">БД: проверка…</span>
+        </span>
+        <span id="badge-buffer" class="pill pill-warn hidden" title="Буфер отложенной записи">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="buffer-text">Буфер: 0</span>
+        </span>
+        <button id="btn-toggle-monitoring" class="btn btn-secondary" type="button">Пауза</button>
+        <button id="btn-settings" class="btn btn-secondary btn-icon" type="button" title="Настройки" aria-label="Настройки" aria-haspopup="dialog" aria-controls="settings-modal">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+        </button>
+        <button id="btn-refresh" class="btn btn-ghost btn-icon" type="button" title="Обновить данные" aria-label="Обновить данные">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="banner-error" class="banner hidden" role="alert"></div>
+
+    <main class="content">
+      <section class="kpi-grid" aria-label="Ключевые показатели">
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">Напечатано сегодня</span>
+            <span class="kpi-icon kpi-icon-blue" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value" id="kpi-today">—</div>
+          <div class="kpi-sub">страниц за текущую дату</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">За текущий месяц</span>
+            <span class="kpi-icon kpi-icon-indigo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value" id="kpi-month">—</div>
+          <div class="kpi-sub">страниц с начала месяца</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">За всё время</span>
+            <span class="kpi-icon kpi-icon-teal" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value" id="kpi-total">—</div>
+          <div class="kpi-sub">страниц всего</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">Активные принтеры</span>
+            <span class="kpi-icon kpi-icon-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value" id="kpi-printers">—</div>
+          <div class="kpi-sub" id="kpi-printers-sub">доступны для печати</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">Ошибки за 24 часа</span>
+            <span class="kpi-icon kpi-icon-red" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value" id="kpi-errors">—</div>
+          <div class="kpi-sub">сбоев печати за сутки</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">Среднее время печати</span>
+            <span class="kpi-icon kpi-icon-amber" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value" id="kpi-avg-duration">—</div>
+          <div class="kpi-sub" id="kpi-avg-sub">на одно завершённое задание</div>
+        </article>
+      </section>
+
+      <section class="panel" aria-labelledby="daily-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="daily-title">Динамика печати по дням</h2>
+            <p class="panel-sub">Объём страниц с разделением на чёрно-белую и цветную печать</p>
+          </div>
+          <div class="segmented" id="period-switch" role="group" aria-label="Период отображения"></div>
+        </div>
+        <div class="chart-wrap">
+          <div id="chart-daily" class="chart chart-lg" role="img" aria-label="Столбчатый график напечатанных страниц по дням"></div>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="panel" aria-labelledby="hourly-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="hourly-title">Активность по часам</h2>
+              <p class="panel-sub">Распределение страниц за последние 24 часа</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <div id="chart-hourly" class="chart chart-md" role="img" aria-label="График активности печати по часам"></div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="color-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="color-title">Ч/Б и цветная печать</h2>
+              <p class="panel-sub">Соотношение страниц за выбранный период</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <div id="chart-color" class="chart chart-md" role="img" aria-label="Кольцевая диаграмма соотношения чёрно-белой и цветной печати"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid-2">
+        <section class="panel" aria-labelledby="top-users-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="top-users-title">Топ пользователей</h2>
+              <p class="panel-sub">Кто печатает больше всего за выбранный период</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <div id="chart-top-users" class="chart chart-md" role="img" aria-label="Горизонтальная диаграмма топ пользователей"></div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="top-printers-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="top-printers-title">Топ принтеров</h2>
+              <p class="panel-sub">Нагрузка по устройствам за выбранный период</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <div id="chart-top-printers" class="chart chart-md" role="img" aria-label="Горизонтальная диаграмма топ принтеров"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="errors-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="errors-title">Ошибки печати по дням</h2>
+            <p class="panel-sub">Количество сбоев за выбранный период</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <div id="chart-errors" class="chart chart-sm" role="img" aria-label="График ошибок печати по дням"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="printers-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="printers-title">Принтеры</h2>
+            <p class="panel-sub" id="printers-sub">Актуальное состояние устройств</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Принтер</th>
+                <th>Статус</th>
+                <th>Тонер</th>
+                <th>Подключение</th>
+                <th>Драйвер</th>
+                <th>Последняя активность</th>
+              </tr>
+            </thead>
+            <tbody id="printers-body"></tbody>
+          </table>
+        </div>
+        <div id="printers-empty" class="empty-state hidden">Принтеры ещё не обнаружены. Данные появятся после первого опроса системы.</div>
+      </section>
+
+      <section class="panel" aria-labelledby="jobs-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="jobs-title">Журнал заданий</h2>
+            <p class="panel-sub" id="jobs-sub">Последние задания печати</p>
+          </div>
+          <button id="btn-export" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+            Экспорт CSV
+          </button>
+        </div>
+
+        <form id="jobs-filters" class="filters" autocomplete="off">
+          <label class="field field-grow">
+            <span>Поиск</span>
+            <input id="filter-search" type="search" placeholder="Документ или пользователь" />
+          </label>
+          <label class="field">
+            <span>Принтер</span>
+            <select id="filter-printer">
+              <option value="0">Все принтеры</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Статус</span>
+            <select id="filter-status">
+              <option value="">Все статусы</option>
+              <option value="Completed">Завершено</option>
+              <option value="Failed">Ошибка</option>
+              <option value="Cancelled">Отменено</option>
+              <option value="Unknown">Неизвестно</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>С даты</span>
+            <input id="filter-from" type="date" />
+          </label>
+          <label class="field">
+            <span>По дату</span>
+            <input id="filter-to" type="date" />
+          </label>
+          <div class="filters-actions">
+            <button class="btn btn-primary" type="submit">Найти</button>
+            <button id="btn-reset-filters" class="btn btn-ghost" type="button">Сбросить</button>
+          </div>
+        </form>
+
+        <div class="table-scroll">
+          <table class="data-table jobs-table">
+            <thead>
+              <tr>
+                <th>Дата и время</th>
+                <th>Документ</th>
+                <th>Пользователь</th>
+                <th>Принтер</th>
+                <th>Статус</th>
+                <th class="num">Страниц</th>
+                <th>Цвет</th>
+                <th class="num">Размер</th>
+                <th class="num">Время печати</th>
+              </tr>
+            </thead>
+            <tbody id="jobs-body"></tbody>
+          </table>
+        </div>
+        <div id="jobs-empty" class="empty-state hidden">Заданий по выбранным фильтрам не найдено.</div>
+
+        <div class="pagination">
+          <button id="jobs-prev" class="btn btn-ghost" type="button">← Назад</button>
+          <span id="jobs-page-info" class="page-info">—</span>
+          <button id="jobs-next" class="btn btn-ghost" type="button">Вперёд →</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="footer-info">PrintStat</span>
+      <span id="footer-updated"></span>
+    </footer>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <div id="settings-modal" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="settings-title">Настройки</h2>
+          <p class="modal-sub">Параметры запуска, уведомлений и сведения о файлах PrintStat</p>
+        </div>
+        <button id="btn-settings-close" class="btn btn-ghost btn-icon" type="button" aria-label="Закрыть настройки" title="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <form id="settings-form" class="modal-body" novalidate>
+        <div id="settings-loading" class="settings-loading hidden" role="status">Загрузка настроек…</div>
+        <div id="settings-error" class="form-error hidden" role="alert"></div>
+
+        <fieldset class="settings-section">
+          <legend>Запуск и окно</legend>
+          <label class="check-row">
+            <input id="set-autostart" type="checkbox" />
+            <span>
+              <strong>Запускать при входе в Windows</strong>
+              <small id="set-autostart-hint">Автозапуск через реестр текущего пользователя</small>
+            </span>
+          </label>
+          <label class="check-row">
+            <input id="set-tray-enabled" type="checkbox" />
+            <span>
+              <strong>Значок в системном трее</strong>
+              <small>Показывать PrintStat в области уведомлений Windows</small>
+            </span>
+          </label>
+          <label class="check-row">
+            <input id="set-start-minimized" type="checkbox" />
+            <span>
+              <strong>Запускать свёрнутым в трей</strong>
+              <small>Окно не открывается при старте, сбор статистики идёт в фоне</small>
+            </span>
+          </label>
+          <label class="check-row">
+            <input id="set-close-to-tray" type="checkbox" />
+            <span>
+              <strong>Закрытие окна сворачивает в трей</strong>
+              <small>Кнопка закрытия скрывает окно, приложение продолжает работать</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset class="settings-section">
+          <legend>Мониторинг и уведомления</legend>
+          <label class="check-row">
+            <input id="set-collector-auto" type="checkbox" />
+            <span>
+              <strong>Автоматически начинать мониторинг при запуске</strong>
+              <small>Сбор статистики печати стартует сразу после открытия приложения</small>
+            </span>
+          </label>
+          <label class="check-row">
+            <input id="set-notifications" type="checkbox" />
+            <span>
+              <strong>Показывать уведомления о событиях принтеров</strong>
+              <small>Низкий тонер, засор бумаги, ошибка и переход принтера в «Не в сети»</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset class="settings-section">
+          <legend>Файлы и хранилище</legend>
+          <div class="meta-list">
+            <div class="meta-row">
+              <span class="meta-label">Конфигурация</span>
+              <span id="set-config-path" class="meta-value">—</span>
+              <button id="btn-open-config" class="btn btn-secondary btn-sm" type="button">Открыть папку</button>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">Папка данных</span>
+              <span id="set-data-dir" class="meta-value">—</span>
+              <button id="btn-open-data" class="btn btn-secondary btn-sm" type="button">Открыть папку</button>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">Журнал</span>
+              <span id="set-log-file" class="meta-value">—</span>
+              <button id="btn-open-log" class="btn btn-secondary btn-sm" type="button">Открыть папку</button>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">База данных</span>
+              <span id="set-db-info" class="meta-value">—</span>
+              <span></span>
+            </div>
+          </div>
+          <p class="modal-note">Автозапуск и уведомления применяются сразу после сохранения. Настройки трея и автоматического старта мониторинга вступают в силу после перезапуска PrintStat.</p>
+        </fieldset>
+      </form>
+
+      <div class="modal-foot">
+        <button id="btn-settings-cancel" class="btn btn-secondary" type="button">Отмена</button>
+        <button id="btn-settings-save" class="btn btn-primary" type="submit" form="settings-form">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./vendor/echarts.min.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
