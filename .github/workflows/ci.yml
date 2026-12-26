@@ -90,8 +90,27 @@ jobs:
         run: |
           $exe = ".\build\bin\PrintStat.exe"
           if (!(Test-Path $exe)) { throw "Не найден $exe" }
-          $out = & $exe -version
-          if ($LASTEXITCODE -ne 0) { throw "PrintStat.exe -version завершился с кодом $LASTEXITCODE" }
+          # PrintStat.exe — GUI-приложение: прямой вызов `& $exe -version`
+          # в PowerShell не ждёт завершения процесса и не выставляет
+          # $LASTEXITCODE. Запускаем через Start-Process -Wait с перехватом stdout.
+          $outFile = Join-Path $env:RUNNER_TEMP "printstat-version.out.txt"
+          $errFile = Join-Path $env:RUNNER_TEMP "printstat-version.err.txt"
+          $p = Start-Process -FilePath (Resolve-Path $exe) -ArgumentList "-version" -Wait -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+          $out = ""
+          if (Test-Path $outFile) {
+            $out = [string](Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
+            $out = $out.Trim()
+          }
+          if ($p.ExitCode -ne 0) {
+            $err = ""
+            if (Test-Path $errFile) {
+              $err = [string](Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
+              $err = $err.Trim()
+            }
+            throw "PrintStat.exe -version завершился с кодом $($p.ExitCode): $err"
+          }
+          $expected = "PrintStat ci-${{ github.sha }}"
+          if ($out -ne $expected) { throw "Неожиданный вывод -version: '$out' (ожидалось '$expected')" }
           Write-Host "version output: $out"
       - uses: actions/upload-artifact@v4
         with:
