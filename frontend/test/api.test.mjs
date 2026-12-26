@@ -38,6 +38,9 @@ test('api проксирует вызовы в window.go.app.Bindings и нор�
           OpenLogDir: async () => {
             calls.push(['OpenLogDir']);
           },
+          EnableEventLog: async () => {
+            calls.push(['EnableEventLog']);
+          },
         },
       },
     },
@@ -73,6 +76,8 @@ test('api проксирует вызовы в window.go.app.Bindings и нор�
   await api.openLogDir();
   assert.deepEqual(calls[calls.length - 1], ['OpenLogDir']);
   await assert.rejects(() => api.openConfigDir(), /проводник недоступен/);
+  await api.enableEventLog();
+  assert.deepEqual(calls[calls.length - 1], ['EnableEventLog']);
 });
 
 test('api без Wails возвращает понятную ошибку', async () => {
@@ -82,6 +87,7 @@ test('api без Wails возвращает понятную ошибку', asyn
   await assert.rejects(() => api.toggleMonitoring(), /Wails-биндинг app\.Bindings\.ToggleMonitoring недоступен/);
   await assert.rejects(() => api.saveSettings({}), /Wails-биндинг app\.Bindings\.SaveSettings недоступен/);
   await assert.rejects(() => api.openDataDir(), /Wails-биндинг app\.Bindings\.OpenDataDir недоступен/);
+  await assert.rejects(() => api.enableEventLog(), /Wails-биндинг app\.Bindings\.EnableEventLog недоступен/);
 });
 
 test('onEvent подписывается, отписывается идемпотентно и изолирует ошибки', () => {

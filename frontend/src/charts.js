@@ -1,6 +1,7 @@
 // ECharts-графики дашборда PrintStat. Все инстансы создаются один раз и
 // обновляются через setOption с notMerge, чтобы не накапливать серии.
 
+import { t } from './i18n.js';
 import { esc, formatChartDate, formatNumber } from './util.js';
 
 const COLORS = {
@@ -86,7 +87,7 @@ function dailyOption(rows) {
         return [
           `<div style="margin-bottom:5px;font-weight:600">${esc(title)}</div>`,
           ...lines,
-          `<div style="margin-top:5px;opacity:.75">Заданий: ${formatNumber(jobs[idx] ?? 0)}</div>`,
+          `<div style="margin-top:5px;opacity:.75">${esc(t('charts.jobs', { value: formatNumber(jobs[idx] ?? 0) }))}</div>`,
         ].join('');
       },
     },
@@ -94,7 +95,7 @@ function dailyOption(rows) {
     yAxis: valueAxis(),
     series: [
       {
-        name: 'Ч/Б',
+        name: t('charts.bw'),
         type: 'bar',
         stack: 'pages',
         barMaxWidth: 26,
@@ -103,7 +104,7 @@ function dailyOption(rows) {
         emphasis: { focus: 'series' },
       },
       {
-        name: 'Цветная',
+        name: t('charts.color'),
         type: 'bar',
         stack: 'pages',
         barMaxWidth: 26,
@@ -133,9 +134,9 @@ function hourlyOption(rows) {
         const hour = String(rows[idx]?.hour ?? 0).padStart(2, '0');
         return [
           `<div style="margin-bottom:5px;font-weight:600">${esc(hour)}:00–${esc(hour)}:59</div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Страниц всего</span><b>${formatNumber(totals[idx] ?? 0)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Из них цветных</span><b>${formatNumber(colors[idx] ?? 0)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Заданий</span><b>${formatNumber(jobs[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.totalPages'))}</span><b>${formatNumber(totals[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.colorPages'))}</span><b>${formatNumber(colors[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.jobsShort'))}</span><b>${formatNumber(jobs[idx] ?? 0)}</b></div>`,
         ].join('');
       },
     },
@@ -146,7 +147,7 @@ function hourlyOption(rows) {
     yAxis: valueAxis(),
     series: [
       {
-        name: 'Страниц',
+        name: t('charts.pages'),
         type: 'line',
         smooth: 0.35,
         symbol: 'circle',
@@ -184,7 +185,7 @@ function colorOption(bw, color) {
       formatter(p) {
         return [
           `<div style="margin-bottom:4px;font-weight:600">${p.marker}${esc(p.name)}</div>`,
-          `<div>${formatNumber(p.value)} стр. (${String(p.percent ?? 0)}%)</div>`,
+          `<div>${esc(t('charts.pagesColorTooltip', { pages: formatNumber(p.value), percent: String(p.percent ?? 0) }))}</div>`,
         ].join('');
       },
     },
@@ -199,7 +200,7 @@ function colorOption(bw, color) {
     },
     series: [
       {
-        name: 'Печать',
+        name: t('charts.pieSeries'),
         type: 'pie',
         radius: ['56%', '76%'],
         center: ['50%', '46%'],
@@ -210,8 +211,8 @@ function colorOption(bw, color) {
         labelLine: { show: false },
         emphasis: { scale: true, scaleSize: 5 },
         data: [
-          { name: 'Ч/Б', value: bw, itemStyle: { color: COLORS.bw } },
-          { name: 'Цветная', value: color, itemStyle: { color: COLORS.color } },
+          { name: t('charts.bw'), value: bw, itemStyle: { color: COLORS.bw } },
+          { name: t('charts.color'), value: color, itemStyle: { color: COLORS.color } },
         ],
       },
     ],
@@ -242,9 +243,9 @@ function topBarsOption(rows, { nameKey, color, barName }) {
         const idx = p?.dataIndex ?? 0;
         return [
           `<div style="margin-bottom:5px;font-weight:600">${esc(names[idx] ?? '')}</div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Страниц</span><b>${formatNumber(pages[idx] ?? 0)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Цветных</span><b>${formatNumber(colorPages[idx] ?? 0)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Заданий</span><b>${formatNumber(jobs[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.pages'))}</span><b>${formatNumber(pages[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.colorPagesShort'))}</span><b>${formatNumber(colorPages[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.jobsShort'))}</span><b>${formatNumber(jobs[idx] ?? 0)}</b></div>`,
         ].join('');
       },
     },
@@ -309,8 +310,8 @@ function errorsOption(rows) {
         const title = rows[idx]?.date ? formatChartDate(rows[idx].date) : String(list[0]?.axisValue ?? '');
         return [
           `<div style="margin-bottom:5px;font-weight:600">${esc(title)}</div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Ошибок</span><b>${formatNumber(errors[idx] ?? 0)}</b></div>`,
-          `<div style="display:flex;justify-content:space-between;gap:18px"><span>Всего заданий</span><b>${formatNumber(jobs[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.errors'))}</span><b>${formatNumber(errors[idx] ?? 0)}</b></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:18px"><span>${esc(t('charts.allJobs'))}</span><b>${formatNumber(jobs[idx] ?? 0)}</b></div>`,
         ].join('');
       },
     },
@@ -318,7 +319,7 @@ function errorsOption(rows) {
     yAxis: valueAxis(),
     series: [
       {
-        name: 'Ошибки',
+        name: t('charts.errors'),
         type: 'bar',
         barMaxWidth: 24,
         data: errors,
@@ -362,6 +363,7 @@ export function createCharts(echartsLib = globalThis.echarts) {
   ];
 
   const instances = {};
+  const missingOverlays = [];
   for (const [key, id] of defs) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -370,8 +372,9 @@ export function createCharts(echartsLib = globalThis.echarts) {
       if (wrap) {
         const overlay = document.createElement('div');
         overlay.className = 'chart-overlay';
-        overlay.textContent = 'Библиотека диаграмм не загружена';
+        overlay.textContent = t('charts.noLib');
         wrap.appendChild(overlay);
+        missingOverlays.push(overlay);
       }
       continue;
     }
@@ -414,31 +417,105 @@ export function createCharts(echartsLib = globalThis.echarts) {
   };
   globalThis.addEventListener?.('resize', onWindowResize);
 
+  const data = {
+    daily: [],
+    dailyLoaded: false,
+    hourly: [],
+    hourlyLoaded: false,
+    color: [0, 0],
+    colorLoaded: false,
+    topUsers: [],
+    topUsersLoaded: false,
+    topPrinters: [],
+    topPrintersLoaded: false,
+    errors: [],
+    errorsLoaded: false,
+  };
+
+  function renderDaily() {
+    const rows = data.daily;
+    const hasData = Array.isArray(rows) && rows.length > 0 && (sum(rows, 'bw_pages') + sum(rows, 'color_pages') > 0);
+    apply('daily', dailyOption(rows || []), hasData ? null : t('charts.noPeriodData'));
+  }
+
+  function renderHourly() {
+    const rows = data.hourly;
+    const hasData = Array.isArray(rows) && rows.some((r) => (Number(r.jobs_count) || 0) > 0 || (Number(r.total_pages) || 0) > 0);
+    apply('hourly', hourlyOption(rows || []), hasData ? null : t('charts.noHourly'));
+  }
+
+  function renderColor() {
+    const [bw, color] = data.color;
+    const total = (Number(bw) || 0) + (Number(color) || 0);
+    apply('color', colorOption(Number(bw) || 0, Number(color) || 0), total > 0 ? null : t('charts.noPeriodData'));
+  }
+
+  function renderTopUsers() {
+    const rows = data.topUsers;
+    const hasData = Array.isArray(rows) && rows.some((r) => (Number(r.pages) || 0) > 0);
+    apply(
+      'topUsers',
+      topBarsOption(rows || [], { nameKey: 'user_name', color: COLORS.users, barName: t('charts.pages') }),
+      hasData ? null : t('charts.noPeriodData'),
+    );
+  }
+
+  function renderTopPrinters() {
+    const rows = data.topPrinters;
+    const hasData = Array.isArray(rows) && rows.some((r) => (Number(r.pages) || 0) > 0);
+    apply(
+      'topPrinters',
+      topBarsOption(rows || [], { nameKey: 'printer_name', color: COLORS.printers, barName: t('charts.pages') }),
+      hasData ? null : t('charts.noPeriodData'),
+    );
+  }
+
+  function renderErrors() {
+    const list = Array.isArray(data.errors) ? data.errors : [];
+    const hasErrors = sum(list, 'errors_count') > 0;
+    apply('errors', errorsOption(list), hasErrors ? null : t('charts.noErrors'));
+  }
+
   return {
     setDaily(rows) {
-      const hasData = Array.isArray(rows) && rows.length > 0 && (sum(rows, 'bw_pages') + sum(rows, 'color_pages') > 0);
-      apply('daily', dailyOption(rows || []), hasData ? null : 'Нет данных за выбранный период');
+      data.daily = Array.isArray(rows) ? rows : [];
+      data.dailyLoaded = true;
+      renderDaily();
     },
     setHourly(rows) {
-      const hasData = Array.isArray(rows) && rows.some((r) => (Number(r.jobs_count) || 0) > 0 || (Number(r.total_pages) || 0) > 0);
-      apply('hourly', hourlyOption(rows || []), hasData ? null : 'Нет активности за последние 24 часа');
+      data.hourly = Array.isArray(rows) ? rows : [];
+      data.hourlyLoaded = true;
+      renderHourly();
     },
     setColorTotals(bw, color) {
-      const total = (Number(bw) || 0) + (Number(color) || 0);
-      apply('color', colorOption(Number(bw) || 0, Number(color) || 0), total > 0 ? null : 'Нет данных за выбранный период');
+      data.color = [Number(bw) || 0, Number(color) || 0];
+      data.colorLoaded = true;
+      renderColor();
     },
     setTopUsers(rows) {
-      const hasData = Array.isArray(rows) && rows.some((r) => (Number(r.pages) || 0) > 0);
-      apply('topUsers', topBarsOption(rows || [], { nameKey: 'user_name', color: COLORS.users, barName: 'Страниц' }), hasData ? null : 'Нет данных за выбранный период');
+      data.topUsers = Array.isArray(rows) ? rows : [];
+      data.topUsersLoaded = true;
+      renderTopUsers();
     },
     setTopPrinters(rows) {
-      const hasData = Array.isArray(rows) && rows.some((r) => (Number(r.pages) || 0) > 0);
-      apply('topPrinters', topBarsOption(rows || [], { nameKey: 'printer_name', color: COLORS.printers, barName: 'Страниц' }), hasData ? null : 'Нет данных за выбранный период');
+      data.topPrinters = Array.isArray(rows) ? rows : [];
+      data.topPrintersLoaded = true;
+      renderTopPrinters();
     },
     setErrors(rows) {
-      const list = Array.isArray(rows) ? rows : [];
-      const hasErrors = sum(list, 'errors_count') > 0;
-      apply('errors', errorsOption(list), hasErrors ? null : 'За выбранный период ошибок нет');
+      data.errors = Array.isArray(rows) ? rows : [];
+      data.errorsLoaded = true;
+      renderErrors();
+    },
+    // relocalize перерисовывает графики и подписи после смены языка.
+    relocalize() {
+      for (const overlay of missingOverlays) overlay.textContent = t('charts.noLib');
+      if (data.dailyLoaded) renderDaily();
+      if (data.hourlyLoaded) renderHourly();
+      if (data.colorLoaded) renderColor();
+      if (data.topUsersLoaded) renderTopUsers();
+      if (data.topPrintersLoaded) renderTopPrinters();
+      if (data.errorsLoaded) renderErrors();
     },
     resizeAll: onWindowResize,
     dispose() {

@@ -20,6 +20,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"printstat/internal/collector"
 	"printstat/internal/config"
 	"printstat/internal/domain"
 	"printstat/internal/service"
@@ -571,6 +572,19 @@ func (a *App) GetStatus() StatusDTO {
 		Monitoring:          a.monitoring(),
 		MonitoringAvailable: a.collector() != nil,
 	}
+	if col := a.collector(); col != nil {
+		if p, ok := col.(interface {
+			EventLogStatus() collector.EventLogStatus
+		}); ok {
+			es := p.EventLogStatus()
+			st.EventLogChannel = es.Channel
+			st.EventLogEnabled = es.Enabled
+			st.EventLogKnown = es.Known
+			st.EventLogAutoEnable = es.AutoEnable
+			st.EventLogSubscribed = es.Subscribed
+			st.EventLogError = es.Error
+		}
+	}
 	if svc := a.backend(); svc != nil {
 		st.ServiceRunning = svc.Running()
 		st.DBReady = svc.DBReady()
@@ -582,6 +596,23 @@ func (a *App) GetStatus() StatusDTO {
 		st.SpillPendingBytes = ps.SpillPendingBytes
 	}
 	return st
+}
+
+// EnableEventLog запрашивает повышение прав (UAC) и включает журнал печати
+// Windows. По завершении отправляет обновлённый статус в UI.
+func (a *App) EnableEventLog() error {
+	col := a.collector()
+	en, ok := col.(interface {
+		EnableEventLog(ctx context.Context) error
+	})
+	if !ok {
+		return errors.New("app: управление журналом событий недоступно")
+	}
+	ctx, cancel := context.WithTimeout(a.baseContext(), 2*time.Minute)
+	defer cancel()
+	err := en.EnableEventLog(ctx)
+	a.emitStatus()
+	return err
 }
 
 // ---------------------------------------------------------------------------

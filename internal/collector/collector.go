@@ -95,10 +95,11 @@ type Sink interface {
 
 // Collector управляет фоновыми источниками данных.
 type Collector struct {
-	cfg  config.CollectorConfig
-	sink Sink
-	log  zerolog.Logger
-	reg  *printerRegistry
+	cfg      config.CollectorConfig
+	sink     Sink
+	log      zerolog.Logger
+	reg      *printerRegistry
+	eventLog *eventLogManager
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -140,11 +141,13 @@ func New(cfg config.CollectorConfig, sink Sink, logger zerolog.Logger) (*Collect
 			return nil, errors.New("collector: invalid snmp timeout/retries/poll_interval")
 		}
 	}
+	log := logger.With().Str("component", "collector").Logger()
 	return &Collector{
-		cfg:  cfg,
-		sink: sink,
-		log:  logger.With().Str("component", "collector").Logger(),
-		reg:  newPrinterRegistry(),
+		cfg:      cfg,
+		sink:     sink,
+		log:      log,
+		reg:      newPrinterRegistry(),
+		eventLog: newEventLogManager(cfg.EventLog, log),
 	}, nil
 }
 
@@ -164,7 +167,7 @@ func (c *Collector) Start(ctx context.Context) error {
 
 	go func() {
 		defer close(done)
-		if err := runPlatform(runCtx, c.cfg, c.sink, c.log, c.reg); err != nil && runCtx.Err() == nil {
+		if err := runPlatform(runCtx, c.cfg, c.sink, c.log, c.reg, c.eventLog); err != nil && runCtx.Err() == nil {
 			c.log.Error().Err(err).Msg("collector: sources stopped with error")
 		}
 	}()
@@ -199,6 +202,23 @@ func (c *Collector) Running() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.running
+}
+
+// EventLogStatus возвращает состояние канала журнала печати Windows.
+func (c *Collector) EventLogStatus() EventLogStatus {
+	if c == nil || c.eventLog == nil {
+		return EventLogStatus{}
+	}
+	return c.eventLog.Status()
+}
+
+// EnableEventLog запрашивает права администратора (UAC) и включает журнал
+// печати. Вызывается по кнопке в UI.
+func (c *Collector) EnableEventLog(ctx context.Context) error {
+	if c == nil || c.eventLog == nil {
+		return errEventLogUnsupported
+	}
+	return c.eventLog.Enable(ctx, false)
 }
 
 // sleepCtx ждёт d или отмены ctx. Возвращает false, если ctx отменён.

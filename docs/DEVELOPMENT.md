@@ -42,7 +42,7 @@ frontend ── Wails bindings ──▶ app.Bindings ──▶ service / app
 - **Надёжность записи.** События попадают в кольцевой буфер в памяти (`resilience.buffer_size`). При переполнении или остановке они переливаются в `spill_file` (JSONL, лимит `spill_max_bytes`, при переполнении отбрасываются самые старые записи). Фоновый цикл дозаписи повторяет попытки с экспоненциальной задержкой. Дедупликация заданий — по `job_uid`, событий принтеров — по `event_uid`.
 - **Агрегаты.** `daily_stats` обновляются в той же транзакции, что и вставка задания, чтобы повторная обработка не удваивала счётчики.
 - **Wails.** Биндинги не принимают `context.Context`; `App` хранит контекст из `OnStartup` и создаёт таймауты: 15 с на запросы UI, 2 мин на экспорт. `App` защищает конфиг/состояние мьютексами.
-- **Push-события** (`internal/app/dto.go`): `job:completed`, `printer:status_changed`, `status:changed`. Фронтенд объединяет всплески в отложенное обновление (`scheduleRefresh`).
+- **Push-события** (`internal/app/dto.go`): `job:completed`, `printer:status_changed`, `status:changed`. Фронтенд объединяет всплески в отложенное обновление (`scheduleRefresh`). `StatusDTO` дополнительно содержит поля `event_log_channel`, `event_log_enabled`, `event_log_known`, `event_log_auto_enable`, `event_log_subscribed`, `event_log_error`; `GetStatus` заполняет их через type assertion к `collector.EventLogStatus()`, а `Bindings.EnableEventLog` вызывает `App.EnableEventLog` (таймаут 2 мин, после завершения — `emitStatus`).
 - **Настройки.** `config.UpdateFileSettings` меняет только шесть булевых ключей (`tray.autostart`, `tray.enabled`, `tray.start_minimized`, `tray.close_to_tray`, `notifications.enabled`, `collector.auto_start`), сохраняя комментарии и остальные поля. Запись атомарная (tmp + fsync + rename) с проверкой итогового YAML. `SaveSettings` обновляет `a.cfg`, применяет автозапуск и уведомления сразу; параметры трея и `collector.auto_start` помечаются `restart_required`.
 
 ## 3. Окружение
@@ -71,7 +71,7 @@ npm run build
 cd ..
 
 # 2. Windows-сборка из Windows или кросс-сборкой из Linux
-wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.0"
+wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.1"
 # → build/bin/PrintStat.exe
 ```
 
@@ -92,12 +92,13 @@ wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.0
 
 ## 5. Фронтенд
 
-- Исходники: `frontend/index.html`, `frontend/src/{main.js,api.js,charts.js,util.js,styles.css}`.
+- Исходники: `frontend/index.html`, `frontend/src/{main.js,api.js,charts.js,util.js,i18n.js,styles.css}`.
 - `api.js` — обёртка над `window.go.app.Bindings.*` и `window.runtime.EventsOn`.
-- `util.js` — чистые функции (форматирование, даты, сборка DTO, подписи статусов) — покрыты Node-тестами.
+- `i18n.js` — словари RU/EN, `t(key, params)`, `getLang`/`setLang`/`toggleLang`, применение к статической разметке по атрибутам `data-i18n`, `data-i18n-title`, `data-i18n-aria-label`, `data-i18n-placeholder`; выбор языка хранится в `localStorage` под ключом `printstat.lang` (по умолчанию `ru`). При переключении обновляются все динамические блоки и графики (`charts.relocalize()`), атрибут `lang` у `<html>` и заголовок окна.
+- `util.js` — чистые функции (форматирование с учётом локали, даты, сборка DTO, подписи статусов) — покрыты Node-тестами. Новые строки интерфейса добавляйте ключом в оба словаря `i18n.js` и разметкой/вызовом `t()`, а не литералом.
 - `scripts/build.mjs` копирует `index.html`, `src/`, `vendor/` в `frontend/dist/`. **`frontend/dist/` коммитится**, потому что от него зависит `//go:embed all:frontend/dist` при обычном `go test ./...` / `go build ./...`, а также для проверки актуальности в CI (`git diff --exit-code -- frontend/dist`).
 - Никаких внешних CDN, шрифтов и сетевых запросов. ECharts и `ECHARTS-LICENSE.txt` лежат локально.
-- Тесты: `cd frontend && npm test` (Node test runner, 11 тестов).
+- Тесты: `cd frontend && npm test` (Node test runner, 14 тестов: util, api, i18n).
 - После изменения `src/` обязательно выполните `npm run build` и закоммитьте `frontend/dist`.
 
 ## 6. Тесты и проверки
@@ -128,7 +129,7 @@ PRINTSTAT_TEST_DSN='postgres://user@127.0.0.1:5432/printstat_test?sslmode=disabl
   go test ./internal/repository -race -count=1
 ```
 
-Покрытие: парсинг/обогащение событий Event Log, состояние принтеров и спулера, буфер/spill/дедупликация, уведомления и антиспам, миграции и SQLite-интеграция `service → repository`, настройки и их сохранение, CSV, биндинги/DTO, жизненный цикл и трей-хелперы, чистые функции фронтенда. Wails runtime, WMI, Event Log API, реестр и Toast в unit-тестах не запускаются — они проверяются только на живой Windows (см. чек-лист приёмки у сопровождающего).
+Покрытие: парсинг/обогащение событий Event Log (включая старт 800/801, длительность, fallback пользователя), состояние и автовключение Event Log (менеджер статуса, разбор `EVT_VARIANT`, DTO/биндинг `EnableEventLog`), состояние принтеров и спулера, буфер/spill/дедупликация, уведомления и антиспам, миграции и SQLite-интеграция `service → repository`, настройки и их сохранение, CSV, биндинги/DTO, жизненный цикл и трей-хелперы, чистые функции фронтенда и локализация RU/EN. Wails runtime, WMI, Event Log API (`wevtapi`/UAC), реестр и Toast в unit-тестах не запускаются — они проверяются только на живой Windows (см. чек-лист приёмки у сопровождающего).
 
 CI (`.github/workflows/ci.yml`):
 
@@ -143,6 +144,10 @@ CI (`.github/workflows/ci.yml`):
 - `app.data_dir: ""` → `%LOCALAPPDATA%\PrintStat` (Unix: `$XDG_DATA_HOME/printstat` или `~/.local/share/printstat`). Относительный `app.data_dir` разрешается от каталога конфига. Остальные относительные пути разрешаются от `app.data_dir`.
 - `database.driver` пустой трактуется как `sqlite`. `PRINTSTAT_DB_PASSWORD` переопределяет `database.password` и не записывается в файл.
 - `collector.event_log.start_from`: `now` | `oldest` | `bookmark`. Закладка (`state/eventlog.bookmark`) хранит последний обработанный `RecordID`.
+- `collector.event_log.auto_enable`: при `true` `eventLogManager` при старте один раз (за процесс) запрашивает UAC для включения отключённого канала; при `false` — только проверка и ручное включение. Статус канала отдаётся в `StatusDTO` (`event_log_*`) и используется UI для баннера/кнопки «Включить журнал»; биндинг `EnableEventLog` повторяет запрос.
+- `collector.print_jobs.enabled`: WMI-опрос `Win32_PrintJob` (`Name, JobId, Color, Owner`) пополняет кэш `enrichCache`: цвет задания и `Owner` как fallback имени пользователя.
+- Время печати: события 800 (`Spooling job`) / 801 (`Printing job`) записывают время старта по JobId в `enrichCache`; событие 307 вычисляет `duration_ms = TimeCreated(307) − start`. Без старта `duration_ms` остаётся `NULL` (в UI «—»).
+- Пользователь задания: `Param3` события 307 (или `Param2` у 372); при пустом/служебном значении — `Win32_PrintJob.Owner` из кэша, затем текущий пользователь Windows (`os/user.Current`).
 - Чтобы добавить настройку в окно «Настройки», нужно согласованно обновить: `config.UserSettings`/`UserSettingsFromConfig` и список в `UpdateFileSettings`; `SettingsDTO`/`SettingsUpdateDTO`; `App.GetSettings`/`SaveSettings`; `frontend` (`readSettingsForm`, `applySettings`, `buildSettingsUpdate`, разметка и стили); тесты Go и Node.
 
 ## 8. Хранилище и миграции
@@ -155,8 +160,8 @@ CI (`.github/workflows/ci.yml`):
 
 ## 9. Windows-интеграции
 
-- **Event Log** (`internal/collector/eventlog_windows.go`): pull-подписка `EvtSubscribe` на канал `Microsoft-Windows-PrintService/Operational`, чтение через `EvtNext`/`EvtRender`, переподключение с сохранением закладки. `ensureChannelEnabled` пробует `wevtutil sl <channel> /e:true`; без прав администратора пишет предупреждение и продолжает работу.
-- **WMI** (`internal/collector/wmi_windows.go`): COM только в выделенной горутине с `runtime.LockOSThread()` и `CoInitializeEx`; опрашивает `Win32_Printer`, `Win32_PerfFormattedData_Spooler_PrintQueue`, `Win32_PrintJob`. На не-Windows — заглушка `collector_other.go`.
+- **Event Log** (`internal/collector/eventlog_windows.go`, `eventlog_manager.go`): pull-подписка `EvtSubscribe` на канал `Microsoft-Windows-PrintService/Operational` (события 307, 372, 800/801, 805), чтение через `EvtNext`/`EvtRender`, переподключение с сохранением закладки. Состояние канала читается через `EvtOpenChannelConfig`/`EvtGetChannelConfigProperty` (`EvtChannelConfigEnabled`; разбор `EVT_VARIANT`: union @0 размером с указатель, затем `ULONG Count`, затем `ULONG Type`, BOOL — в первых 4 байтах union). Если канал отключён, цикл не подписывается и раз в `channelCheckInterval` (3 с) перепроверяет состояние. Включение — `ShellExecuteExW` с verb `runas` для `wevtutil sl <channel> /e:true` (один запрос UAC с `SEE_MASK_NOCLOSEPROCESS`, ожидание процесса с учётом ctx и проверкой кода выхода). Консольное окно не появляется (`SW_HIDE`). `eventLogManager` хранит статус `Known/Enabled/Subscribed/Error/AutoEnable`, сериализует запросы включения и будит цикл подписки через канал; `auto_enable` разрешает один автоматический запрос UAC за запуск, кнопка в UI вызывает `EnableEventLog` через биндинг. Если включить не удалось/запрос отменён, в лог пишутся предупреждения, а UI показывает баннер со статусом и кнопкой повтора.
+- **WMI** (`internal/collector/wmi_windows.go`): COM только в выделенной горутине с `runtime.LockOSThread()` и `CoInitializeEx`; опрашивает `Win32_Printer`, `Win32_PerfFormattedData_Spooler_PrintQueue`, `Win32_PrintJob` (`Name, JobId, Color, Owner` — цвет для обогащения 307 и владелец как fallback имени пользователя). На не-Windows — заглушка `collector_other.go` (статус Event Log остаётся `Known=false`, `EnableEventLog` возвращает ошибку).
 - **SNMP** (`internal/collector/snmp.go`): для сетевых принтеров с IP из WMI; минимальный процент заполнения расходников по `prtMarkerSuppliesMaxCapacity`/`prtMarkerSuppliesLevel` (RFC 3805). По умолчанию выключен.
 - **Трей** (`internal/app/tray_windows.go`): `systray.Run` в отдельной горутине с `LockOSThread`; иконка `internal/app/assets/tray.ico` встроена. На не-Windows — no-op заглушка.
 - **Автозапуск** (`internal/app/autostart_windows.go`): `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, значение `PrintStat`, команда с экранированными путём к exe и `-config`. На не-Windows — no-op.
@@ -167,14 +172,14 @@ CI (`.github/workflows/ci.yml`):
 
 ## 10. Соглашения
 
-- Сообщения интерфейса, ошибок и документации — на русском; идентификаторы кода и JSON-ключи — на английском, JSON в `snake_case`.
+- Сообщения интерфейса — на русском и английском (словари `i18n.js`, выбор пользователя); сообщения ошибок бэкенда и документация — на русском; идентификаторы кода и JSON-ключи — на английском, JSON в `snake_case`.
 - Ошибки оборачиваются с контекстом (`fmt.Errorf("...: %w", err)`), в UI возвращаются понятные русские сообщения.
 - Новые функции сопровождайте тестами; изменения конфигурации — тестами валидации/сохранения; изменения фронтенда — Node-тестами и пересборкой `frontend/dist`.
 - Не коммитьте `build/bin/`, локальные БД/логи, `printstat-plan.md` (внутренний черновик, в `.gitignore`) и файлы с секретами. Пароль PostgreSQL — только через `PRINTSTAT_DB_PASSWORD` или локальный конфиг вне git.
 
 ## 11. Релиз
 
-Релиз запускается тегом вида `vX.Y.Z` (или `vX.Y.Z-rc.1`) командой `git push origin v0.1.0`. Workflow `.github/workflows/release.yml` на `windows-latest`:
+Релиз запускается тегом вида `vX.Y.Z` (или `vX.Y.Z-rc.1`) командой `git push origin v0.1.1`. Workflow `.github/workflows/release.yml` на `windows-latest`:
 
 1. Проверяет формат тега, запускает Node- и Go-тесты.
 2. Подставляет версию: `main.version` = версия из тега (полная, включая prerelease-суффикс), `wails.json` → `info.productVersion` и `frontend/package.json` → `version` = числовая часть `X.Y.Z`.

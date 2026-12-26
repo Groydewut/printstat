@@ -3,6 +3,7 @@
 
 import { api, bindingsReady, onEvent } from './api.js';
 import { createCharts } from './charts.js';
+import { applyI18n, getLang, t, toggleLang } from './i18n.js';
 import {
   buildJobFilter,
   buildSettingsUpdate,
@@ -30,9 +31,13 @@ const state = {
   periodDays: 30,
   status: null,
   printers: [],
+  printersLoaded: false,
   jobs: { items: [], total: 0, limit: 50, offset: 0 },
+  jobsLoaded: false,
   filters: { search: '', printerId: 0, status: '', from: '', to: '' },
   charts: null,
+  overview: null,
+  lastUpdated: null,
   refreshing: false,
   pendingRefresh: false,
   jobsSeq: 0,
@@ -40,6 +45,11 @@ const state = {
   settings: null,
   settingsOpen: false,
   settingsBusy: false,
+  settingsErrorKey: null,
+  settingsErrorMessage: '',
+  settingsLoadError: null,
+  eventLogBusy: false,
+  bannerErrors: [],
   timers: { status: null, auto: null, refresh: null, search: null },
 };
 
@@ -64,19 +74,20 @@ function showBanner(messages) {
   const el = $('banner-error');
   if (!el) return;
   const list = (messages || []).filter(Boolean);
+  state.bannerErrors = list;
   if (list.length === 0) {
     el.classList.add('hidden');
     el.innerHTML = '';
     return;
   }
-  el.innerHTML = `<strong>Не удалось загрузить часть данных:</strong>${list
+  el.innerHTML = `<strong>${esc(t('banner.partialLoad'))}</strong>${list
     .map((m) => `<div>• ${esc(m)}</div>`)
     .join('')}`;
   el.classList.remove('hidden');
 }
 
 // ---------------------------------------------------------------------------
-// Статус приложения
+// Статус приложения и журнала печати
 // ---------------------------------------------------------------------------
 
 function setBadge(el, cls, text) {
@@ -92,30 +103,36 @@ function renderStatus(st) {
 
   const monBadge = $('badge-monitoring');
   if (!st.monitoring_available) {
-    setBadge(monBadge, 'muted', 'Сбор недоступен');
+    setBadge(monBadge, 'muted', t('badge.monitoringUnavailable'));
   } else if (st.monitoring) {
-    setBadge(monBadge, 'ok', 'Мониторинг активен');
+    setBadge(monBadge, 'ok', t('badge.monitoringActive'));
   } else {
-    setBadge(monBadge, 'warn', 'Мониторинг на паузе');
+    setBadge(monBadge, 'warn', t('badge.monitoringPaused'));
   }
 
   const dbBadge = $('badge-db');
   if (st.db_ready) {
-    setBadge(dbBadge, 'ok', 'БД: подключена');
+    setBadge(dbBadge, 'ok', t('badge.dbConnected'));
   } else if (st.service_running) {
-    setBadge(dbBadge, 'warn', 'БД: подключение…');
+    setBadge(dbBadge, 'warn', t('badge.dbConnecting'));
   } else {
-    setBadge(dbBadge, 'danger', 'БД: недоступна');
+    setBadge(dbBadge, 'danger', t('badge.dbDown'));
   }
 
   const buffered = (Number(st.pending_queued) || 0) + (Number(st.spilled) || 0);
   const dropped = Number(st.dropped) || 0;
   const bufBadge = $('badge-buffer');
   if (buffered > 0 || dropped > 0) {
-    let text = `Буфер: ${formatNumber(buffered)}`;
-    if (dropped > 0) text += ` · потерь: ${formatNumber(dropped)}`;
+    const text = dropped > 0
+      ? t('badge.bufferDropped', { n: formatNumber(buffered), dropped: formatNumber(dropped) })
+      : t('badge.buffer', { n: formatNumber(buffered) });
     setBadge(bufBadge, dropped > 0 ? 'danger' : 'warn', text);
-    bufBadge.title = `В памяти: ${formatNumber(st.pending_queued)}; в spill-файле: ${formatNumber(st.spilled)} (${formatBytes(st.spill_pending_bytes)}); потеряно: ${formatNumber(dropped)}`;
+    bufBadge.title = t('badge.bufferTitleFmt', {
+      queued: formatNumber(st.pending_queued),
+      spilled: formatNumber(st.spilled),
+      bytes: formatBytes(st.spill_pending_bytes),
+      dropped: formatNumber(dropped),
+    });
     bufBadge.classList.remove('hidden');
   } else {
     bufBadge.classList.add('hidden');
@@ -125,27 +142,105 @@ function renderStatus(st) {
   if (btn) {
     if (!st.monitoring_available) {
       btn.disabled = true;
-      btn.textContent = 'Недоступно';
-      btn.title = 'Сборщик данных недоступен';
+      btn.textContent = t('button.unavailable');
+      btn.title = t('button.toggleUnavailableTitle');
     } else {
       btn.disabled = false;
-      btn.textContent = st.monitoring ? 'Пауза' : 'Возобновить';
-      btn.title = st.monitoring ? 'Приостановить сбор статистики' : 'Возобновить сбор статистики';
+      btn.textContent = st.monitoring ? t('button.pause') : t('button.resume');
+      btn.title = st.monitoring ? t('button.pauseTitle') : t('button.resumeTitle');
     }
   }
 
+  renderEventLogBanner();
+}
+
+function renderEventLogBanner() {
+  const el = $('banner-eventlog');
+  if (!el) return;
+  const st = state.status;
+  let titleKey = null;
+  let textKey = null;
+  if (st && st.monitoring_available) {
+    const err = st.event_log_error || '';
+    if (st.event_log_known && st.event_log_enabled) {
+      // Журнал включён — баннер не показываем.
+    } else if (err === 'unsupported') {
+      titleKey = 'eventlog.unsupportedTitle';
+      textKey = 'eventlog.bannerUnsupported';
+    } else if (err === 'enable_failed') {
+      titleKey = 'eventlog.enableFailedTitle';
+      textKey = 'eventlog.bannerEnableFailed';
+    } else if (!st.event_log_known && err === 'check_failed') {
+      titleKey = 'eventlog.unknownTitle';
+      textKey = 'eventlog.bannerCheckFailed';
+    } else if (st.event_log_known || err) {
+      titleKey = 'eventlog.bannerDisabledTitle';
+      textKey = err === 'cancelled' ? 'eventlog.bannerCancelled' : 'eventlog.bannerDisabled';
+    } else if (!st.event_log_known && err) {
+      titleKey = err === 'check_failed' ? 'eventlog.unknownTitle' : 'eventlog.bannerDisabledTitle';
+      textKey = 'eventlog.bannerCheckFailed';
+    }
+  }
+  if (!titleKey) {
+    el.classList.add('hidden');
+    return;
+  }
+  const titleEl = $('eventlog-banner-title');
+  const textEl = $('eventlog-banner-text');
+  if (titleEl) titleEl.textContent = t(titleKey);
+  if (textEl) textEl.textContent = t(textKey);
+  const btn = $('btn-enable-eventlog');
+  if (btn) {
+    btn.disabled = state.eventLogBusy;
+    btn.textContent = state.eventLogBusy ? t('button.enablingEventLog') : t('button.enableEventLog');
+  }
+  el.classList.remove('hidden');
+}
+
+function eventLogErrorText(err) {
+  const code = state.status?.event_log_error;
+  if (code === 'cancelled') return t('eventlog.failedCancelled');
+  if (code === 'unsupported') return t('eventlog.bannerUnsupported');
+  if (code === 'check_failed') return t('eventlog.bannerCheckFailed');
+  if (code === 'enable_failed') return t('eventlog.bannerEnableFailed');
+  return err?.message || t('error.unknown');
+}
+
+async function onEnableEventLog() {
+  if (state.eventLogBusy) return;
+  state.eventLogBusy = true;
+  renderEventLogBanner();
+  let failure = null;
+  try {
+    await api.enableEventLog();
+    await loadStatus();
+    if (!state.status?.event_log_enabled) {
+      failure = state.status?.event_log_error ? null : t('error.unknown');
+    }
+  } catch (err) {
+    failure = err;
+    await refreshStatus();
+  } finally {
+    state.eventLogBusy = false;
+    renderEventLogBanner();
+  }
+  if (state.status?.event_log_enabled) {
+    toast(t('eventlog.enabledToast'), 'ok');
+  } else {
+    toast(t('eventlog.failedToast', { error: eventLogErrorText(failure) }), 'warn');
+  }
 }
 
 function applyInfo(info) {
   state.info = info;
-  document.title = info.title || 'PrintStat — статистика печати';
+  document.title = getLang() === 'en' ? t('app.title') : (info.title || t('app.title'));
   const footer = $('footer-info');
   if (footer) {
     const parts = [info.name || 'PrintStat'];
     if (info.version) parts.push(`v${info.version}`);
-    if (info.timezone) parts.push(`часовой пояс: ${info.timezone}`);
+    if (info.timezone) parts.push(t('footer.timezone', { tz: info.timezone }));
     footer.textContent = parts.join(' · ');
-    footer.title = info.config_path ? `Конфигурация: ${info.config_path}` : '';
+    footer.title = info.config_path ? t('footer.configTitle', { path: info.config_path }) : '';
   }
   state.periodDays = clampPeriodDays(info.dashboard_days);
   state.jobs.limit = Number(info.jobs_page_size) > 0 ? Number(info.jobs_page_size) : 50;
@@ -156,12 +251,23 @@ function applyInfo(info) {
 // Настройки
 // ---------------------------------------------------------------------------
 
-function setSettingsError(message) {
+function refreshSettingsError() {
   const el = $('settings-error');
   if (!el) return;
-  const text = String(message ?? '').trim();
+  let text = '';
+  if (state.settingsErrorKey) text = t(state.settingsErrorKey);
+  else if (state.settingsLoadError !== null) text = t('error.loadSettings', { error: state.settingsLoadError });
+  else text = state.settingsErrorMessage || '';
+  text = String(text ?? '').trim();
   el.textContent = text;
   el.classList.toggle('hidden', !text);
+}
+
+function setSettingsError(message = '', key = null) {
+  state.settingsErrorKey = key;
+  state.settingsLoadError = null;
+  state.settingsErrorMessage = String(message ?? '');
+  refreshSettingsError();
 }
 
 function setPathValue(id, value, emptyText) {
@@ -209,13 +315,13 @@ function applySettings(st) {
   const hint = $('set-autostart-hint');
   if (hint) {
     hint.textContent = s.autostart_supported
-      ? 'Автозапуск через реестр текущего пользователя'
-      : 'Автозапуск доступен только в Windows';
+      ? t('settings.autostartHint')
+      : t('settings.autostartUnsupported');
   }
 
-  setPathValue('set-config-path', s.config_path, 'не задана');
-  setPathValue('set-data-dir', s.data_dir, 'не задана');
-  setPathValue('set-log-file', s.log_file, 'запись в файл отключена');
+  setPathValue('set-config-path', s.config_path, t('settings.notSet'));
+  setPathValue('set-data-dir', s.data_dir, t('settings.notSet'));
+  setPathValue('set-log-file', s.log_file, t('settings.logDisabled'));
 
   const db = $('set-db-info');
   if (db) {
@@ -242,7 +348,7 @@ async function loadSettings() {
   if (!bindingsReady()) {
     state.settings = null;
     syncSettingsDisabled();
-    setSettingsError('Wails-биндинги недоступны — настройки можно изменить только в config.yaml');
+    setSettingsError('', 'error.settingsUnavailable');
     return;
   }
   state.settings = null;
@@ -254,7 +360,10 @@ async function loadSettings() {
     const st = await api.getSettings();
     applySettings(st);
   } catch (err) {
-    setSettingsError(`Не удалось загрузить настройки: ${err.message}`);
+    state.settingsErrorMessage = '';
+    state.settingsErrorKey = null;
+    state.settingsLoadError = err.message;
+    refreshSettingsError();
   } finally {
     if (loading) loading.classList.add('hidden');
     syncSettingsDisabled();
@@ -287,7 +396,7 @@ function closeSettings() {
   document.body.classList.remove('modal-open');
   setSettingsError('');
   const save = $('btn-settings-save');
-  if (save) save.textContent = 'Сохранить';
+  if (save) save.textContent = t('button.save');
   if (settingsReturnFocus && typeof settingsReturnFocus.focus === 'function') {
     settingsReturnFocus.focus();
   }
@@ -303,10 +412,9 @@ async function onSettingsSubmit(ev) {
   ev.preventDefault();
   if (state.settingsBusy || !state.settings) return;
   const save = $('btn-settings-save');
-  const label = save?.textContent || 'Сохранить';
   setSettingsError('');
   state.settingsBusy = true;
-  if (save) save.textContent = 'Сохранение…';
+  if (save) save.textContent = t('button.saving');
   syncSettingsDisabled();
 
   let saved = null;
@@ -316,16 +424,16 @@ async function onSettingsSubmit(ev) {
     saved = await api.saveSettings(buildSettingsUpdate(readSettingsForm()));
     savedOk = true;
   } catch (err) {
-    saveError = err?.message || 'не удалось сохранить настройки';
+    saveError = err?.message || t('error.saveSettings');
   }
 
   state.settingsBusy = false;
-  if (save) save.textContent = label;
+  if (save) save.textContent = t('button.save');
   if (savedOk) {
     closeSettings();
-    toast('Настройки сохранены', 'ok');
+    toast(t('toast.settingsSaved'), 'ok');
     if (saved?.restart_required) {
-      toast('Настройки трея и автостарта мониторинга вступят в силу после перезапуска', 'warn');
+      toast(t('toast.settingsRestart'), 'warn');
     }
     return;
   }
@@ -338,15 +446,16 @@ async function onSettingsSubmit(ev) {
   } catch {
     syncSettingsDisabled();
   }
-  setSettingsError(saveError || 'не удалось сохранить настройки');
+  setSettingsError(saveError || t('error.saveSettings'));
 }
 
-async function openSettingsFolder(action, label) {
+async function openSettingsFolder(action, labelKey) {
   setSettingsError('');
   try {
     await action();
   } catch (err) {
-    const message = err?.message || `не удалось открыть ${label}`;
+    const label = t(labelKey);
+    const message = err?.message || t('error.openFolder', { label });
     setSettingsError(message);
     toast(message, 'error');
   }
@@ -379,11 +488,12 @@ function trapSettingsFocus(ev) {
 // ---------------------------------------------------------------------------
 
 function renderKPI(ov) {
+  state.overview = ov;
   $('kpi-today').textContent = formatNumber(ov.today_pages);
   $('kpi-month').textContent = formatNumber(ov.month_pages);
   $('kpi-total').textContent = formatNumber(ov.total_pages);
   $('kpi-printers').textContent = `${formatNumber(ov.active_printers)} / ${formatNumber(ov.printers_total)}`;
-  $('kpi-printers-sub').textContent = `из ${formatNumber(ov.printers_total)} принтеров доступны`;
+  $('kpi-printers-sub').textContent = t('kpi.printersSubCount', { total: formatNumber(ov.printers_total) });
   $('kpi-errors').textContent = formatNumber(ov.errors_24h);
   $('kpi-avg-duration').textContent =
     Number(ov.avg_duration_ms) > 0 ? formatDuration(ov.avg_duration_ms) : '—';
@@ -396,7 +506,7 @@ function renderPeriodSwitch() {
   container.innerHTML = options
     .map((days) => {
       const active = days === state.periodDays;
-      return `<button type="button" class="seg-btn${active ? ' is-active' : ''}" data-days="${days}" aria-pressed="${active}">${days} дн.</button>`;
+      return `<button type="button" class="seg-btn${active ? ' is-active' : ''}" data-days="${days}" aria-pressed="${active}">${esc(t('period.days', { days }))}</button>`;
     })
     .join('');
 }
@@ -417,7 +527,7 @@ async function loadDashboard() {
 
   const errors = [];
   if (ov.status === 'fulfilled') renderKPI(ov.value);
-  else errors.push(ov.reason?.message || 'ошибка KPI');
+  else errors.push(ov.reason?.message || t('error.kpi'));
 
   const charts = state.charts;
   let bwTotal = 0;
@@ -431,18 +541,18 @@ async function loadDashboard() {
     charts?.setDaily(rows);
     charts?.setErrors(rows);
   } else {
-    errors.push(daily.reason?.message || 'ошибка дневной статистики');
+    errors.push(daily.reason?.message || t('error.daily'));
   }
   charts?.setColorTotals(bwTotal, colorTotal);
 
   if (hourly.status === 'fulfilled') charts?.setHourly(hourly.value || []);
-  else errors.push(hourly.reason?.message || 'ошибка почасовой статистики');
+  else errors.push(hourly.reason?.message || t('error.hourly'));
 
   if (users.status === 'fulfilled') charts?.setTopUsers(users.value || []);
-  else errors.push(users.reason?.message || 'ошибка топа пользователей');
+  else errors.push(users.reason?.message || t('error.topUsers'));
 
   if (printersTop.status === 'fulfilled') charts?.setTopPrinters(printersTop.value || []);
-  else errors.push(printersTop.reason?.message || 'ошибка топа принтеров');
+  else errors.push(printersTop.reason?.message || t('error.topPrinters'));
 
   if (errors.length > 0) throw new Error(errors.join('; '));
 }
@@ -455,18 +565,19 @@ function renderPrinterRow(p) {
   const status = p.current_status || 'Unknown';
   const statusCls = printerStatusClass(status);
   const errorSub = p.status_error_code
-    ? `<span class="cell-sub">код ошибки: ${esc(p.status_error_code)}</span>`
+    ? `<span class="cell-sub">${esc(t('printers.errorCode', { code: p.status_error_code }))}</span>`
     : '';
   const hasToner = p.toner_level !== null && p.toner_level !== undefined;
   const toner = hasToner
     ? `<div class="toner ${tonerClass(p.toner_level)}"><div class="toner-bar"><div class="toner-fill" style="width:${tonerWidth(p.toner_level)}%"></div></div><span class="toner-value">${Math.round(Number(p.toner_level))}%</span></div>`
-    : '<span class="muted">нет данных</span>';
+    : `<span class="muted">${esc(t('printers.noData'))}</span>`;
   const network = p.is_network
-    ? `Сетевой${p.ip_address ? `<span class="cell-sub">${esc(p.ip_address)}</span>` : ''}`
-    : 'Локальный';
+    ? `${esc(t('printers.network'))}${p.ip_address ? `<span class="cell-sub">${esc(p.ip_address)}</span>` : ''}`
+    : esc(t('printers.local'));
   const portSub = p.port_name ? `<span class="cell-sub">${esc(p.port_name)}</span>` : '';
+  const defaultTag = p.is_default ? `<span class="tag">${esc(t('printers.defaultTag'))}</span>` : '';
   return `<tr>
-    <td><span class="cell-strong">${esc(p.name)}</span>${p.is_default ? '<span class="tag">по умолчанию</span>' : ''}${portSub}</td>
+    <td><span class="cell-strong">${esc(p.name)}</span>${defaultTag}${portSub}</td>
     <td><span class="badge ${statusCls}">${esc(printerStatusLabel(status))}</span>${errorSub}</td>
     <td>${toner}</td>
     <td>${network}</td>
@@ -476,6 +587,7 @@ function renderPrinterRow(p) {
 }
 
 function renderPrinters() {
+  state.printersLoaded = true;
   const rows = state.printers || [];
   const tbody = $('printers-body');
   tbody.innerHTML = rows.map(renderPrinterRow).join('');
@@ -483,13 +595,16 @@ function renderPrinters() {
   $('printers-empty').classList.toggle('hidden', !empty);
   tbody.closest('.table-scroll')?.classList.toggle('hidden', empty);
   $('printers-sub').textContent = empty
-    ? 'Актуальное состояние устройств'
-    : `Устройств: ${formatNumber(rows.length)} · активных: ${formatNumber(rows.filter((p) => p.current_status === 'Online').length)}`;
+    ? t('printers.sub')
+    : t('printers.subCount', {
+      count: formatNumber(rows.length),
+      online: formatNumber(rows.filter((p) => p.current_status === 'Online').length),
+    });
 
   const sel = $('filter-printer');
   const current = Number(sel.value) || 0;
   sel.innerHTML =
-    '<option value="0">Все принтеры</option>' +
+    `<option value="0">${esc(t('printers.all'))}</option>` +
     rows
       .map((p) => `<option value="${Number(p.id)}">${esc(p.name)}</option>`)
       .join('');
@@ -528,9 +643,9 @@ function renderJobRow(j) {
       ? `<span class="cell-strong">${formatNumber(total)}</span><span class="cell-sub">${formatNumber(j.pages)} × ${formatNumber(copies)}</span>`
       : formatNumber(total);
   const colorCell = j.is_color
-    ? '<span class="badge info">Цветная</span>'
-    : '<span class="badge muted">Ч/Б</span>';
-  const doc = j.document_name || 'Без названия';
+    ? `<span class="badge info">${esc(t('jobs.colorColor'))}</span>`
+    : `<span class="badge muted">${esc(t('jobs.colorBW'))}</span>`;
+  const doc = j.document_name || t('jobs.untitled');
   return `<tr>
     <td class="cell-nowrap">${esc(formatDateTime(j.printed_at))}</td>
     <td class="doc-cell"><span class="doc-name" title="${esc(doc)}">${esc(doc)}</span><span class="cell-sub">${esc(j.machine_name || '')}</span></td>
@@ -545,6 +660,7 @@ function renderJobRow(j) {
 }
 
 function renderJobs() {
+  state.jobsLoaded = true;
   const { items, total, offset } = state.jobs;
   const empty = items.length === 0;
   const tbody = $('jobs-body');
@@ -552,22 +668,26 @@ function renderJobs() {
   $('jobs-empty').classList.toggle('hidden', !empty);
   tbody.closest('.table-scroll')?.classList.toggle('hidden', empty);
 
-  $('jobs-sub').textContent = `Найдено заданий: ${formatNumber(total)}`;
+  $('jobs-sub').textContent = t('jobs.found', { total: formatNumber(total) });
   $('jobs-prev').disabled = offset <= 0;
   $('jobs-next').disabled = empty || offset + items.length >= total;
   if (total === 0) {
-    $('jobs-page-info').textContent = 'Нет записей';
+    $('jobs-page-info').textContent = t('jobs.noRecords');
   } else {
     const from = offset + 1;
     const to = offset + items.length;
-    $('jobs-page-info').textContent = `Записи ${formatNumber(from)}–${formatNumber(to)} из ${formatNumber(total)}`;
+    $('jobs-page-info').textContent = t('jobs.pageInfo', {
+      from: formatNumber(from),
+      to: formatNumber(to),
+      total: formatNumber(total),
+    });
   }
 }
 
 function validateDateRange() {
   const { from, to } = state.filters;
   if (from && to && from > to) {
-    throw new Error('Дата начала не может быть позже даты окончания');
+    throw new Error(t('jobs.badRange'));
   }
 }
 
@@ -632,8 +752,8 @@ async function onExportCSV() {
     validateDateRange();
     const filter = buildJobFilter({ ...state.filters, limit: 0, offset: 0 });
     const path = await api.exportJobsCSV(filter);
-    if (path) toast(`Журнал сохранён: ${path}`, 'ok');
-    else toast('Экспорт отменён', 'warn');
+    if (path) toast(t('jobs.saved', { path }), 'ok');
+    else toast(t('jobs.exportCancelled'), 'warn');
   } catch (err) {
     toast(err.message, 'error');
     showBanner([err.message]);
@@ -647,8 +767,9 @@ async function onExportCSV() {
 // ---------------------------------------------------------------------------
 
 function updateUpdatedAt() {
+  state.lastUpdated = new Date().toISOString();
   const el = $('footer-updated');
-  if (el) el.textContent = `Обновлено: ${formatDateTime(new Date().toISOString())}`;
+  if (el) el.textContent = t('updated.at', { time: formatDateTime(state.lastUpdated) });
 }
 
 function setRefreshBusy(busy) {
@@ -674,9 +795,9 @@ async function refreshAll({ manual = false } = {}) {
     ]);
     const errors = results
       .filter((r) => r.status === 'rejected')
-      .map((r) => r.reason?.message || 'неизвестная ошибка');
+      .map((r) => r.reason?.message || t('error.unknown'));
     showBanner(errors);
-    if (manual && errors.length === 0) toast('Данные обновлены', 'ok');
+    if (manual && errors.length === 0) toast(t('toast.refreshed'), 'ok');
     if (results.some((r) => r.status === 'fulfilled')) updateUpdatedAt();
   } catch (err) {
     showBanner([err.message]);
@@ -699,7 +820,7 @@ async function refreshStatus() {
   try {
     await loadStatus();
   } catch (err) {
-    console.warn('[PrintStat] не удалось обновить статус:', err.message);
+    console.warn('[PrintStat] failed to refresh status:', err.message);
   }
 }
 
@@ -721,7 +842,7 @@ async function onToggleMonitoring() {
     const st = await api.toggleMonitoring();
     if (st) renderStatus(st);
     const active = Boolean(st?.monitoring);
-    toast(active ? 'Мониторинг возобновлён' : 'Мониторинг поставлен на паузу', active ? 'ok' : 'warn');
+    toast(active ? t('toast.monitoringResumed') : t('toast.monitoringPaused'), active ? 'ok' : 'warn');
   } catch (err) {
     toast(err.message, 'error');
     showBanner([err.message]);
@@ -730,6 +851,45 @@ async function onToggleMonitoring() {
     if (state.status) renderStatus(state.status);
     else btn.disabled = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Язык интерфейса
+// ---------------------------------------------------------------------------
+
+function updateLangButton() {
+  const btn = $('btn-lang');
+  if (!btn) return;
+  btn.textContent = getLang() === 'ru' ? 'EN' : 'RU';
+}
+
+function relocalizeUI() {
+  if (state.info) applyInfo(state.info);
+  if (state.status) renderStatus(state.status);
+  renderPeriodSwitch();
+  if (state.overview) renderKPI(state.overview);
+  if (state.printersLoaded) renderPrinters();
+  if (state.jobsLoaded) renderJobs();
+  refreshSettingsError();
+  if (state.settings) applySettings(state.settings);
+  if (state.settingsBusy) {
+    const save = $('btn-settings-save');
+    if (save) save.textContent = t('button.saving');
+  }
+  if (state.lastUpdated) {
+    const el = $('footer-updated');
+    if (el) el.textContent = t('updated.at', { time: formatDateTime(state.lastUpdated) });
+  }
+  state.charts?.relocalize();
+  renderEventLogBanner();
+  if (state.bannerErrors.length > 0) showBanner(state.bannerErrors);
+}
+
+function onLanguageToggle() {
+  toggleLang();
+  applyI18n(document);
+  updateLangButton();
+  relocalizeUI();
 }
 
 // ---------------------------------------------------------------------------
@@ -752,6 +912,8 @@ function subscribeEvents() {
 function bindEvents() {
   $('btn-refresh')?.addEventListener('click', () => refreshAll({ manual: true }));
   $('btn-toggle-monitoring')?.addEventListener('click', onToggleMonitoring);
+  $('btn-lang')?.addEventListener('click', onLanguageToggle);
+  $('btn-enable-eventlog')?.addEventListener('click', onEnableEventLog);
   $('btn-settings')?.addEventListener('click', openSettings);
   $('btn-settings-close')?.addEventListener('click', requestCloseSettings);
   $('btn-settings-cancel')?.addEventListener('click', requestCloseSettings);
@@ -760,11 +922,11 @@ function bindEvents() {
     if (ev.target === ev.currentTarget) requestCloseSettings();
   });
   $('btn-open-data')?.addEventListener('click', () =>
-    openSettingsFolder(api.openDataDir, 'папку данных'));
+    openSettingsFolder(api.openDataDir, 'settings.folderData'));
   $('btn-open-config')?.addEventListener('click', () =>
-    openSettingsFolder(api.openConfigDir, 'папку конфигурации'));
+    openSettingsFolder(api.openConfigDir, 'settings.folderConfig'));
   $('btn-open-log')?.addEventListener('click', () =>
-    openSettingsFolder(api.openLogDir, 'папку журналов'));
+    openSettingsFolder(api.openLogDir, 'settings.folderLogs'));
   document.addEventListener('keydown', (ev) => {
     if (!state.settingsOpen) return;
     if (ev.key === 'Escape') {
@@ -817,12 +979,14 @@ function bindEvents() {
 
 async function init() {
   state.charts = createCharts();
+  applyI18n(document);
+  updateLangButton();
   bindEvents();
 
   if (!bindingsReady()) {
-    setBadge($('badge-monitoring'), 'danger', 'Нет связи с приложением');
-    setBadge($('badge-db'), 'muted', 'БД: —');
-    showBanner(['Wails-биндинги недоступны. Откройте PrintStat как настольное приложение (не в обычном браузере).']);
+    setBadge($('badge-monitoring'), 'danger', t('badge.noConnection'));
+    setBadge($('badge-db'), 'muted', t('badge.dbDash'));
+    showBanner([t('banner.wailsUnavailable')]);
     return;
   }
 
@@ -830,7 +994,7 @@ async function init() {
     const info = await api.getAppInfo();
     if (info) applyInfo(info);
   } catch (err) {
-    showBanner([`Не удалось получить сведения о приложении: ${err.message}`]);
+    showBanner([t('banner.appInfoError', { error: err.message })]);
   }
 
   subscribeEvents();
@@ -843,6 +1007,6 @@ async function init() {
 }
 
 init().catch((err) => {
-  console.error('[PrintStat] ошибка инициализации:', err);
-  showBanner([`Ошибка инициализации интерфейса: ${err?.message || err}`]);
+  console.error('[PrintStat] init error:', err);
+  showBanner([t('banner.initError', { error: err?.message || err })]);
 });

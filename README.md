@@ -29,7 +29,9 @@ PrintStat — легкое настольное приложение для Wind
 
 ## Возможности
 
-- **Сбор заданий печати** из журнала `Microsoft-Windows-PrintService/Operational`: завершённые (Event ID 307) и ошибочные (372) задания; цвет и число копий уточняются по Event ID 805 и `Win32_PrintJob`.
+- **Сбор заданий печати** из журнала `Microsoft-Windows-PrintService/Operational`: завершённые (Event ID 307) и ошибочные (372) задания; цвет и число копий уточняются по Event ID 805 и `Win32_PrintJob`, время печати — по событиям старта 800/801 → 307, имя пользователя при пустом поле — из `Win32_PrintJob.Owner` или текущей учётной записи Windows.
+- **Автовключение журнала печати**: если канал PrintService отключён, PrintStat при старте сам запрашивает повышение прав через UAC и включает его; при отказе или ошибке в окне появляется баннер с кнопкой «Включить журнал» для повтора запроса, а статус канала виден в интерфейсе.
+- **Два языка интерфейса (RU/EN)**: переключатель в шапке меняет все подписи, графики, форматы дат/чисел, тосты и настройки; выбор сохраняется между запусками.
 - **Состояние принтеров и очередей** через WMI (`Win32_Printer`, счётчики спулера, `Win32_PrintJob`).
 - **Уровень тонера/чернил** по SNMP (опционально, для сетевых принтеров с известным IP).
 - **Дашборд**: 6 KPI-карточек и 6 интерактивных графиков ECharts (динамика по дням, активность по часам, Ч/Б и цвет, топ пользователей, топ принтеров, ошибки по дням), периоды 7/14/30/90 дней.
@@ -48,11 +50,10 @@ PrintStat — легкое настольное приложение для Wind
 
 1. Скачайте `PrintStat-<версия>-windows-amd64.zip` (или отдельный `.exe`) со страницы [Releases](https://github.com/Groydewut/printstat/releases) и распакуйте в любую папку. Установщик не требуется.
 2. Убедитесь, что в системе есть **WebView2 Runtime** (в Windows 11 и большинстве Windows 10 он уже установлен; если окно не открывается — установите [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)).
-3. **Если журнал PrintService ещё ни разу не включался**, один раз запустите `PrintStat.exe` от имени администратора: приложение автоматически включит канал `Microsoft-Windows-PrintService/Operational` (`collector.event_log.auto_enable: true`). Либо выполните в PowerShell от администратора:
+3. **Если журнал PrintService ещё ни разу не включался**, PrintStat при первом запуске сам покажет запрос UAC и включит канал `Microsoft-Windows-PrintService/Operational` (`collector.event_log.auto_enable: true`). Это одноразовый запрос за запуск; если отменить его или запретить политикой, приложение продолжит работать, а в окне появится баннер с кнопкой **«Включить журнал»** — нажмите её и подтвердите UAC. Если канал уже включён, права администратора не нужны. Альтернатива вручную (PowerShell от администратора):
    ```powershell
    wevtutil sl Microsoft-Windows-PrintService/Operational /e:true
    ```
-   Если канал уже включён, права администратора не нужны.
 4. При первом запуске автоматически создаётся `%LOCALAPPDATA%\PrintStat\config.yaml`; там же хранятся БД SQLite, логи, spill-файл и профиль WebView2. Подробнее — в [руководстве пользователя](docs/USER_GUIDE.md).
 5. Напечатайте документ — данные появятся на дашборде. По умолчанию сбор начинается с текущего момента; для импорта уже накопленных событий задайте `collector.event_log.start_from: "oldest"` в `config.yaml`.
 
@@ -64,7 +65,7 @@ PrintStat — легкое настольное приложение для Wind
 
 ```mermaid
 flowchart LR
-    EL["Windows Event Log<br/>PrintService: 307 / 372 / 805"] --> COL[collector]
+    EL["Windows Event Log<br/>PrintService: 307 / 372 / 800 / 801 / 805"] --> COL[collector]
     WMI["WMI<br/>Win32_Printer, спулер, PrintJob"] --> COL
     SNMP["SNMP<br/>уровень расходников"] --> COL
     COL --> SVC["service<br/>буфер, дедупликация, уведомления"]
@@ -126,7 +127,7 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
 $env:PATH += ";$(go env GOPATH)\bin"
 
 # Сборка portable exe с версией
-wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.0"
+wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.1"
 # Результат: build\bin\PrintStat.exe
 ```
 
@@ -147,7 +148,7 @@ Linux-сборка используется для разработки инте
 go test ./... -race -count=1
 go vet ./...
 
-# Фронтенд: 11 Node-тестов чистых функций
+# Фронтенд: 14 Node-тестов (форматирование, API, локализация RU/EN)
 cd frontend && npm test && npm run build
 
 # PostgreSQL-интеграция (разрушительно: очищает таблицы в указанной БД)
@@ -175,7 +176,7 @@ PRINTSTAT_TEST_DSN='postgres://user@127.0.0.1:5432/printstat_test?sslmode=disabl
 ├── migrations/                 # встроенные миграции: корень — PostgreSQL, sqlite/ — SQLite
 ├── frontend/
 │   ├── index.html              # разметка дашборда и модального окна настроек
-│   ├── src/                    # vanilla JS (ES-модули): main, api, util, charts + styles.css
+│   ├── src/                    # vanilla JS (ES-модули): main, api, util, charts, i18n + styles.css
 │   ├── vendor/                 # локальный ECharts 5.6.0 и его лицензия Apache-2.0
 │   ├── test/                   # Node-тесты (node --test)
 │   ├── scripts/build.mjs       # сборка frontend/dist без бандлера
@@ -197,7 +198,7 @@ PRINTSTAT_TEST_DSN='postgres://user@127.0.0.1:5432/printstat_test?sslmode=disabl
 ## Ограничения
 
 - Приложение читает **локальные** журнал PrintService и WMI. Задания, которые другие компьютеры отправляют напрямую на сетевой принтер, не попадут в статистику, пока PrintStat не запущен на компьютере/сервере печати, где эти задания регистрируются.
-- Для сбора данных нужна Windows 10/11 x64 и включённый канал `Microsoft-Windows-PrintService/Operational`. Автовключение канала требует прав администратора; без них приложение работает, но события печати не поступают (в логе остаётся предупреждение).
+- Для сбора данных нужна Windows 10/11 x64 и включённый канал `Microsoft-Windows-PrintService/Operational`. Автовключение канала требует подтверждения UAC; если запрос отменён или запрещён, приложение работает, но новые события печати не поступают, пока канал не будет включён кнопкой «Включить журнал» или вручную `wevtutil`.
 - Тонер/чернила отображаются только для принтеров, доступных по SNMP и включённых в `collector.snmp.enabled`; для остальных показывается «нет данных».
 - Готового установщика (NSIS/MSI), автообновления и подписи кода пока нет — распространяется portable exe и ZIP-архив.
 - PostgreSQL — внешняя зависимость, требует отдельного сервера и настроенной БД. Пароль рекомендуется передавать через `PRINTSTAT_DB_PASSWORD`.

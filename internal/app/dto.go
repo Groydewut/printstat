@@ -122,17 +122,24 @@ type JobFilterDTO struct {
 	Offset    int    `json:"offset"`
 }
 
-// StatusDTO — состояние мониторинга, БД и буфера отложенной записи.
+// StatusDTO — состояние мониторинга, БД, буфера отложенной записи и
+// журнала печати Windows (Event Log).
 type StatusDTO struct {
-	Monitoring          bool  `json:"monitoring"`
-	MonitoringAvailable bool  `json:"monitoring_available"`
-	ServiceRunning      bool  `json:"service_running"`
-	DBReady             bool  `json:"db_ready"`
-	PendingQueued       int   `json:"pending_queued"`
-	PendingPrinters     int   `json:"pending_printers"`
-	Spilled             int64 `json:"spilled"`
-	Dropped             int64 `json:"dropped"`
-	SpillPendingBytes   int64 `json:"spill_pending_bytes"`
+	Monitoring          bool   `json:"monitoring"`
+	MonitoringAvailable bool   `json:"monitoring_available"`
+	ServiceRunning      bool   `json:"service_running"`
+	DBReady             bool   `json:"db_ready"`
+	PendingQueued       int    `json:"pending_queued"`
+	PendingPrinters     int    `json:"pending_printers"`
+	Spilled             int64  `json:"spilled"`
+	Dropped             int64  `json:"dropped"`
+	SpillPendingBytes   int64  `json:"spill_pending_bytes"`
+	EventLogChannel     string `json:"event_log_channel"`
+	EventLogEnabled     bool   `json:"event_log_enabled"`
+	EventLogKnown       bool   `json:"event_log_known"`
+	EventLogAutoEnable  bool   `json:"event_log_auto_enable"`
+	EventLogSubscribed  bool   `json:"event_log_subscribed"`
+	EventLogError       string `json:"event_log_error"`
 }
 
 // SettingsDTO — пользовательские настройки и сведения о файлах/хранилище.

@@ -42,7 +42,7 @@ func TestEnrichCacheRenderColorUnknownFallsBackToSpool(t *testing.T) {
 	}
 
 	// WMI сообщил цвет — он используется, Copies остаются из 805.
-	c.putSpool("hp", 11, true, t0.Add(time.Second))
+	c.putSpool("hp", 11, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: t0.Add(time.Second)})
 	if copies, color := c.lookup(11, "HP", t0.Add(2*time.Second)); copies != 2 || !color {
 		t.Fatalf("with spool: copies=%d color=%v, want 2 true", copies, color)
 	}
@@ -57,7 +57,7 @@ func TestEnrichCacheRenderColorWinsOverSpool(t *testing.T) {
 	c := newEnrichCache()
 	t0 := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 	c.putRender(renderInfo{JobID: 12, Copies: 1, IsColor: true, ColorKnown: true, ObservedAt: t0})
-	c.putSpool("HP", 12, false, t0)
+	c.putSpool("HP", 12, spoolInfo{ColorKnown: true, ObservedAt: t0})
 	if _, color := c.lookup(12, "HP", t0.Add(time.Second)); !color {
 		t.Fatal("known color from 805 must win over WMI spool color")
 	}
@@ -66,7 +66,7 @@ func TestEnrichCacheRenderColorWinsOverSpool(t *testing.T) {
 func TestEnrichCacheSpoolOnlyTTL(t *testing.T) {
 	c := newEnrichCache()
 	t0 := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
-	c.putSpool("HP", 20, true, t0)
+	c.putSpool("HP", 20, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: t0})
 
 	if copies, color := c.lookup(20, "HP", t0.Add(10*time.Second)); copies != 1 || !color {
 		t.Fatalf("fresh spool: copies=%d color=%v, want 1 true", copies, color)
@@ -106,8 +106,8 @@ func TestEnrichCachePruning(t *testing.T) {
 		t.Fatal("fresh render record must be kept")
 	}
 
-	c.putSpool("A", 1, true, t0)
-	c.putSpool("B", 2, true, t0.Add(spoolTTL+time.Minute))
+	c.putSpool("A", 1, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: t0})
+	c.putSpool("B", 2, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: t0.Add(spoolTTL + time.Minute)})
 	if _, ok := c.spool[spoolKey("A", 1)]; ok {
 		t.Fatal("expired spool record must be pruned on insert")
 	}
@@ -121,9 +121,9 @@ func TestEnrichCacheIgnoresInvalid(t *testing.T) {
 	t0 := time.Now()
 	c.putRender(renderInfo{JobID: 0, Copies: 2, ObservedAt: t0})
 	c.putRender(renderInfo{JobID: 3, Copies: 2, ObservedAt: time.Time{}})
-	c.putSpool("", 1, true, t0)
-	c.putSpool("HP", 0, true, t0)
-	c.putSpool("HP", 1, true, time.Time{})
+	c.putSpool("", 1, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: t0})
+	c.putSpool("HP", 0, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: t0})
+	c.putSpool("HP", 1, spoolInfo{IsColor: true, ColorKnown: true})
 	if len(c.render) != 0 || len(c.spool) != 0 {
 		t.Fatalf("invalid records stored: render=%d spool=%d", len(c.render), len(c.spool))
 	}

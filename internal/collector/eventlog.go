@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"os/user"
 	"strconv"
 	"strings"
 	"time"
@@ -15,9 +16,11 @@ import (
 )
 
 const (
-	eventIDCompleted = 307 // документ напечатан
-	eventIDFailed    = 372 // ошибка печати задания
-	eventIDRender    = 805 // параметры рендеринга: JobId, Copies, Color
+	eventIDCompleted  = 307 // документ напечатан
+	eventIDFailed     = 372 // ошибка печати задания
+	eventIDStartSpool = 800 // задание встало в очередь печати (старт)
+	eventIDStartPrint = 801 // задание начало печататься
+	eventIDRender     = 805 // параметры рендеринга: JobId, Copies, Color
 )
 
 // RawEvent — событие журнала Windows, разобранное из XML EvtRender.
@@ -130,9 +133,9 @@ func parseEventXML(xmlText string) (RawEvent, error) {
 	}, nil
 }
 
-// buildEventQuery формирует XPath-запрос подписки на 307, 372 и 805.
+// buildEventQuery формирует XPath-запрос подписки на 307, 372, 800/801 и 805.
 func buildEventQuery(completedID, errorID int) string {
-	ids := make([]string, 0, 3)
+	ids := make([]string, 0, 5)
 	add := func(id int) {
 		s := strconv.Itoa(id)
 		for _, existing := range ids {
@@ -145,6 +148,8 @@ func buildEventQuery(completedID, errorID int) string {
 	add(completedID)
 	add(errorID)
 	add(eventIDRender)
+	add(eventIDStartSpool)
+	add(eventIDStartPrint)
 	return "*[System[(EventID=" + strings.Join(ids, " or EventID=") + ")]]"
 }
 
@@ -288,6 +293,22 @@ func parseRenderEvent(ev RawEvent) (renderInfo, error) {
 	}, nil
 }
 
+// parseStartEvent извлекает JobId из событий старта задания (800/801).
+func parseStartEvent(ev RawEvent) (int64, error) {
+	f := ev.Fields
+	jobID := fieldIntOrZero(f, "JobId")
+	if jobID == 0 {
+		jobID = fieldIntOrZero(f, "JobID")
+	}
+	if jobID == 0 {
+		jobID = fieldIntOrZero(f, "Param1")
+	}
+	if jobID <= 0 {
+		return 0, fmt.Errorf("event %d: missing or invalid JobId", ev.EventID)
+	}
+	return jobID, nil
+}
+
 // parseColorValue интерпретирует значение Color из 805 (RenderJobDiag)
 // и Win32_PrintJob.Color. known=false — поле отсутствует или не распознано.
 func parseColorValue(s string) (value, known bool) {
@@ -313,6 +334,15 @@ type eventProcessor struct {
 
 func (p *eventProcessor) handle(ev RawEvent) {
 	switch ev.EventID {
+	case eventIDStartSpool, eventIDStartPrint:
+		jobID, err := parseStartEvent(ev)
+		if err != nil {
+			p.log.Warn().Err(err).Int64("record_id", ev.RecordID).Msg("eventlog: событие старта задания пропущено")
+			return
+		}
+		if p.cache != nil {
+			p.cache.putStart(jobID, ev.TimeCreated)
+		}
 	case eventIDRender:
 		info, err := parseRenderEvent(ev)
 		if err != nil {
@@ -330,7 +360,15 @@ func (p *eventProcessor) handle(ev RawEvent) {
 		}
 		if p.cache != nil {
 			job.Copies, job.IsColor = p.cache.lookup(job.JobID, job.PrinterName, ev.TimeCreated)
+			if start, ok := p.cache.lookupStart(job.JobID, ev.TimeCreated); ok {
+				ms := ev.TimeCreated.Sub(start).Milliseconds()
+				if ms < 0 {
+					ms = 0
+				}
+				job.DurationMs = &ms
+			}
 		}
+		p.resolveUser(&job, ev.TimeCreated, true)
 		p.sink.OnJob(job)
 	case p.errorID:
 		job, err := buildFailedJob(ev)
@@ -338,8 +376,52 @@ func (p *eventProcessor) handle(ev RawEvent) {
 			p.log.Warn().Err(err).Int64("record_id", ev.RecordID).Msg("eventlog: событие 372 пропущено")
 			return
 		}
+		p.resolveUser(&job, ev.TimeCreated, false)
 		p.sink.OnJob(job)
 	default:
 		// Постороннее событие (например, если ID в конфиге изменены) — игнорируем.
 	}
+}
+
+// currentOSUserName — имя текущего пользователя Windows (для fallback, когда
+// в событии нет пользователя). Переменная для подмены в тестах.
+var currentOSUserName = func() string {
+	u, err := user.Current()
+	if err != nil || u == nil {
+		return ""
+	}
+	return strings.TrimSpace(u.Username)
+}
+
+// isUsableUserName отсекает пустые и заведомо служебные значения имени.
+func isUsableUserName(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	switch strings.ToLower(s) {
+	case "-", "—", "n/a", "unknown", "неизвестно":
+		return false
+	}
+	return true
+}
+
+// resolveUser дополняет имя пользователя: WMI Win32_PrintJob (Owner), затем
+// текущий пользователь Windows.
+func (p *eventProcessor) resolveUser(job *Job, at time.Time, trySpool bool) {
+	if isUsableUserName(job.UserName) {
+		job.UserName = strings.TrimSpace(job.UserName)
+		return
+	}
+	if trySpool && p.cache != nil {
+		if u := p.cache.lookupSpoolUser(job.JobID, job.PrinterName, at); isUsableUserName(u) {
+			job.UserName = strings.TrimSpace(u)
+			return
+		}
+	}
+	if u := currentOSUserName(); isUsableUserName(u) {
+		job.UserName = u
+		return
+	}
+	job.UserName = ""
 }

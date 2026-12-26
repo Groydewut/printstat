@@ -125,6 +125,14 @@ func (b *Bindings) ToggleMonitoring() (StatusDTO, error) {
 	return b.app.ToggleMonitoring()
 }
 
+// EnableEventLog запрашивает права администратора и включает журнал печати Windows.
+func (b *Bindings) EnableEventLog() error {
+	if b == nil || b.app == nil {
+		return errors.New("app: не инициализировано")
+	}
+	return b.app.EnableEventLog()
+}
+
 // GetPrinters возвращает принтеры и их актуальное состояние.
 func (b *Bindings) GetPrinters() ([]PrinterDTO, error) {
 	svc, err := b.backend()

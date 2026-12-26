@@ -12,7 +12,7 @@ body:
     attributes:
       label: Версия PrintStat
       description: Вывод `PrintStat.exe -version` или имя скачанного файла
-      placeholder: "PrintStat 0.1.0"
+      placeholder: "PrintStat 0.1.1"
     validations:
       required: true
   - type: input

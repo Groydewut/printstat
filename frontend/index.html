@@ -31,31 +31,32 @@
         </div>
         <div>
           <h1 class="brand-name">PrintStat</h1>
-          <p class="brand-sub">Мониторинг статистики печати</p>
+          <p class="brand-sub" data-i18n="brand.sub">Мониторинг статистики печати</p>
         </div>
       </div>
 
       <div class="topbar-status">
-        <span id="badge-monitoring" class="pill pill-muted" title="Состояние сбора данных">
+        <span id="badge-monitoring" class="pill pill-muted" title="Состояние сбора данных" data-i18n-title="badge.monitoringTitle">
           <span class="dot" aria-hidden="true"></span>
-          <span id="monitoring-text">Подключение…</span>
+          <span id="monitoring-text" data-i18n="badge.connecting">Подключение…</span>
         </span>
-        <span id="badge-db" class="pill pill-muted" title="Доступность базы данных">
+        <span id="badge-db" class="pill pill-muted" title="Доступность базы данных" data-i18n-title="badge.dbTitle">
           <span class="dot" aria-hidden="true"></span>
-          <span id="db-text">БД: проверка…</span>
+          <span id="db-text" data-i18n="badge.dbChecking">БД: проверка…</span>
         </span>
-        <span id="badge-buffer" class="pill pill-warn hidden" title="Буфер отложенной записи">
+        <span id="badge-buffer" class="pill pill-warn hidden" title="Буфер отложенной записи" data-i18n-title="badge.bufferTitle">
           <span class="dot" aria-hidden="true"></span>
-          <span id="buffer-text">Буфер: 0</span>
+          <span id="buffer-text" data-i18n="badge.bufferZero">Буфер: 0</span>
         </span>
-        <button id="btn-toggle-monitoring" class="btn btn-secondary" type="button">Пауза</button>
-        <button id="btn-settings" class="btn btn-secondary btn-icon" type="button" title="Настройки" aria-label="Настройки" aria-haspopup="dialog" aria-controls="settings-modal">
+        <button id="btn-toggle-monitoring" class="btn btn-secondary" type="button" data-i18n="button.pause">Пауза</button>
+        <button id="btn-lang" class="btn btn-ghost btn-sm" type="button" title="Переключить язык" aria-label="Переключить язык" data-i18n-title="button.langSwitch" data-i18n-aria-label="button.langSwitch">EN</button>
+        <button id="btn-settings" class="btn btn-secondary btn-icon" type="button" title="Настройки" aria-label="Настройки" aria-haspopup="dialog" aria-controls="settings-modal" data-i18n-title="button.settings" data-i18n-aria-label="button.settings">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
           </svg>
         </button>
-        <button id="btn-refresh" class="btn btn-ghost btn-icon" type="button" title="Обновить данные" aria-label="Обновить данные">
+        <button id="btn-refresh" class="btn btn-ghost btn-icon" type="button" title="Обновить данные" aria-label="Обновить данные" data-i18n-title="button.refresh" data-i18n-aria-label="button.refresh">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <path d="M21 3v6h-6" />
@@ -66,85 +67,93 @@
 
     <div id="banner-error" class="banner hidden" role="alert"></div>
 
+    <div id="banner-eventlog" class="banner banner-warn hidden" role="status">
+      <div class="banner-body">
+        <strong id="eventlog-banner-title"></strong>
+        <div id="eventlog-banner-text"></div>
+      </div>
+      <button id="btn-enable-eventlog" class="btn btn-primary btn-sm" type="button" data-i18n="button.enableEventLog">Включить журнал</button>
+    </div>
+
     <main class="content">
-      <section class="kpi-grid" aria-label="Ключевые показатели">
+      <section class="kpi-grid" aria-label="Ключевые показатели" data-i18n-aria-label="kpi.aria">
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-label">Напечатано сегодня</span>
+            <span class="kpi-label" data-i18n="kpi.today">Напечатано сегодня</span>
             <span class="kpi-icon kpi-icon-blue" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
             </span>
           </div>
           <div class="kpi-value" id="kpi-today">—</div>
-          <div class="kpi-sub">страниц за текущую дату</div>
+          <div class="kpi-sub" data-i18n="kpi.todaySub">страниц за текущую дату</div>
         </article>
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-label">За текущий месяц</span>
+            <span class="kpi-label" data-i18n="kpi.month">За текущий месяц</span>
             <span class="kpi-icon kpi-icon-indigo" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
             </span>
           </div>
           <div class="kpi-value" id="kpi-month">—</div>
-          <div class="kpi-sub">страниц с начала месяца</div>
+          <div class="kpi-sub" data-i18n="kpi.monthSub">страниц с начала месяца</div>
         </article>
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-label">За всё время</span>
+            <span class="kpi-label" data-i18n="kpi.total">За всё время</span>
             <span class="kpi-icon kpi-icon-teal" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>
             </span>
           </div>
           <div class="kpi-value" id="kpi-total">—</div>
-          <div class="kpi-sub">страниц всего</div>
+          <div class="kpi-sub" data-i18n="kpi.totalSub">страниц всего</div>
         </article>
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-label">Активные принтеры</span>
+            <span class="kpi-label" data-i18n="kpi.printers">Активные принтеры</span>
             <span class="kpi-icon kpi-icon-green" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
             </span>
           </div>
           <div class="kpi-value" id="kpi-printers">—</div>
-          <div class="kpi-sub" id="kpi-printers-sub">доступны для печати</div>
+          <div class="kpi-sub" id="kpi-printers-sub" data-i18n="kpi.printersSub">доступны для печати</div>
         </article>
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-label">Ошибки за 24 часа</span>
+            <span class="kpi-label" data-i18n="kpi.errors">Ошибки за 24 часа</span>
             <span class="kpi-icon kpi-icon-red" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
             </span>
           </div>
           <div class="kpi-value" id="kpi-errors">—</div>
-          <div class="kpi-sub">сбоев печати за сутки</div>
+          <div class="kpi-sub" data-i18n="kpi.errorsSub">сбоев печати за сутки</div>
         </article>
 
         <article class="kpi-card">
           <div class="kpi-head">
-            <span class="kpi-label">Среднее время печати</span>
+            <span class="kpi-label" data-i18n="kpi.avgDuration">Среднее время печати</span>
             <span class="kpi-icon kpi-icon-amber" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             </span>
           </div>
           <div class="kpi-value" id="kpi-avg-duration">—</div>
-          <div class="kpi-sub" id="kpi-avg-sub">на одно завершённое задание</div>
+          <div class="kpi-sub" data-i18n="kpi.avgDurationSub">на одно завершённое задание</div>
         </article>
       </section>
 
       <section class="panel" aria-labelledby="daily-title">
         <div class="panel-head">
           <div>
-            <h2 id="daily-title">Динамика печати по дням</h2>
-            <p class="panel-sub">Объём страниц с разделением на чёрно-белую и цветную печать</p>
+            <h2 id="daily-title" data-i18n="panel.dailyTitle">Динамика печати по дням</h2>
+            <p class="panel-sub" data-i18n="panel.dailySub">Объём страниц с разделением на чёрно-белую и цветную печать</p>
           </div>
-          <div class="segmented" id="period-switch" role="group" aria-label="Период отображения"></div>
+          <div class="segmented" id="period-switch" role="group" aria-label="Период отображения" data-i18n-aria-label="panel.periodAria"></div>
         </div>
         <div class="chart-wrap">
-          <div id="chart-daily" class="chart chart-lg" role="img" aria-label="Столбчатый график напечатанных страниц по дням"></div>
+          <div id="chart-daily" class="chart chart-lg" role="img" aria-label="Столбчатый график напечатанных страниц по дням" data-i18n-aria-label="panel.dailyChartAria"></div>
         </div>
       </section>
 
@@ -152,24 +161,24 @@
         <section class="panel" aria-labelledby="hourly-title">
           <div class="panel-head">
             <div>
-              <h2 id="hourly-title">Активность по часам</h2>
-              <p class="panel-sub">Распределение страниц за последние 24 часа</p>
+              <h2 id="hourly-title" data-i18n="panel.hourlyTitle">Активность по часам</h2>
+              <p class="panel-sub" data-i18n="panel.hourlySub">Распределение страниц за последние 24 часа</p>
             </div>
           </div>
           <div class="chart-wrap">
-            <div id="chart-hourly" class="chart chart-md" role="img" aria-label="График активности печати по часам"></div>
+            <div id="chart-hourly" class="chart chart-md" role="img" aria-label="График активности печати по часам" data-i18n-aria-label="panel.hourlyChartAria"></div>
           </div>
         </section>
 
         <section class="panel" aria-labelledby="color-title">
           <div class="panel-head">
             <div>
-              <h2 id="color-title">Ч/Б и цветная печать</h2>
-              <p class="panel-sub">Соотношение страниц за выбранный период</p>
+              <h2 id="color-title" data-i18n="panel.colorTitle">Ч/Б и цветная печать</h2>
+              <p class="panel-sub" data-i18n="panel.colorSub">Соотношение страниц за выбранный период</p>
             </div>
           </div>
           <div class="chart-wrap">
-            <div id="chart-color" class="chart chart-md" role="img" aria-label="Кольцевая диаграмма соотношения чёрно-белой и цветной печати"></div>
+            <div id="chart-color" class="chart chart-md" role="img" aria-label="Кольцевая диаграмма соотношения чёрно-белой и цветной печати" data-i18n-aria-label="panel.colorChartAria"></div>
           </div>
         </section>
       </div>
@@ -178,24 +187,24 @@
         <section class="panel" aria-labelledby="top-users-title">
           <div class="panel-head">
             <div>
-              <h2 id="top-users-title">Топ пользователей</h2>
-              <p class="panel-sub">Кто печатает больше всего за выбранный период</p>
+              <h2 id="top-users-title" data-i18n="panel.topUsersTitle">Топ пользователей</h2>
+              <p class="panel-sub" data-i18n="panel.topUsersSub">Кто печатает больше всего за выбранный период</p>
             </div>
           </div>
           <div class="chart-wrap">
-            <div id="chart-top-users" class="chart chart-md" role="img" aria-label="Горизонтальная диаграмма топ пользователей"></div>
+            <div id="chart-top-users" class="chart chart-md" role="img" aria-label="Горизонтальная диаграмма топ пользователей" data-i18n-aria-label="panel.topUsersChartAria"></div>
           </div>
         </section>
 
         <section class="panel" aria-labelledby="top-printers-title">
           <div class="panel-head">
             <div>
-              <h2 id="top-printers-title">Топ принтеров</h2>
-              <p class="panel-sub">Нагрузка по устройствам за выбранный период</p>
+              <h2 id="top-printers-title" data-i18n="panel.topPrintersTitle">Топ принтеров</h2>
+              <p class="panel-sub" data-i18n="panel.topPrintersSub">Нагрузка по устройствам за выбранный период</p>
             </div>
           </div>
           <div class="chart-wrap">
-            <div id="chart-top-printers" class="chart chart-md" role="img" aria-label="Горизонтальная диаграмма топ принтеров"></div>
+            <div id="chart-top-printers" class="chart chart-md" role="img" aria-label="Горизонтальная диаграмма топ принтеров" data-i18n-aria-label="panel.topPrintersChartAria"></div>
           </div>
         </section>
       </div>
@@ -203,84 +212,84 @@
       <section class="panel" aria-labelledby="errors-title">
         <div class="panel-head">
           <div>
-            <h2 id="errors-title">Ошибки печати по дням</h2>
-            <p class="panel-sub">Количество сбоев за выбранный период</p>
+            <h2 id="errors-title" data-i18n="panel.errorsTitle">Ошибки печати по дням</h2>
+            <p class="panel-sub" data-i18n="panel.errorsSub">Количество сбоев за выбранный период</p>
           </div>
         </div>
         <div class="chart-wrap">
-          <div id="chart-errors" class="chart chart-sm" role="img" aria-label="График ошибок печати по дням"></div>
+          <div id="chart-errors" class="chart chart-sm" role="img" aria-label="График ошибок печати по дням" data-i18n-aria-label="panel.errorsChartAria"></div>
         </div>
       </section>
 
       <section class="panel" aria-labelledby="printers-title">
         <div class="panel-head">
           <div>
-            <h2 id="printers-title">Принтеры</h2>
-            <p class="panel-sub" id="printers-sub">Актуальное состояние устройств</p>
+            <h2 id="printers-title" data-i18n="printers.title">Принтеры</h2>
+            <p class="panel-sub" id="printers-sub" data-i18n="printers.sub">Актуальное состояние устройств</p>
           </div>
         </div>
         <div class="table-scroll">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Принтер</th>
-                <th>Статус</th>
-                <th>Тонер</th>
-                <th>Подключение</th>
-                <th>Драйвер</th>
-                <th>Последняя активность</th>
+                <th data-i18n="printers.colName">Принтер</th>
+                <th data-i18n="printers.colStatus">Статус</th>
+                <th data-i18n="printers.colToner">Тонер</th>
+                <th data-i18n="printers.colConnection">Подключение</th>
+                <th data-i18n="printers.colDriver">Драйвер</th>
+                <th data-i18n="printers.colLastSeen">Последняя активность</th>
               </tr>
             </thead>
             <tbody id="printers-body"></tbody>
           </table>
         </div>
-        <div id="printers-empty" class="empty-state hidden">Принтеры ещё не обнаружены. Данные появятся после первого опроса системы.</div>
+        <div id="printers-empty" class="empty-state hidden" data-i18n="printers.empty">Принтеры ещё не обнаружены. Данные появятся после первого опроса системы.</div>
       </section>
 
       <section class="panel" aria-labelledby="jobs-title">
         <div class="panel-head">
           <div>
-            <h2 id="jobs-title">Журнал заданий</h2>
-            <p class="panel-sub" id="jobs-sub">Последние задания печати</p>
+            <h2 id="jobs-title" data-i18n="jobs.title">Журнал заданий</h2>
+            <p class="panel-sub" id="jobs-sub" data-i18n="jobs.sub">Последние задания печати</p>
           </div>
           <button id="btn-export" class="btn btn-primary" type="button">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
-            Экспорт CSV
+            <span data-i18n="button.exportCsv">Экспорт CSV</span>
           </button>
         </div>
 
         <form id="jobs-filters" class="filters" autocomplete="off">
           <label class="field field-grow">
-            <span>Поиск</span>
-            <input id="filter-search" type="search" placeholder="Документ или пользователь" />
+            <span data-i18n="jobs.search">Поиск</span>
+            <input id="filter-search" type="search" placeholder="Документ или пользователь" data-i18n-placeholder="jobs.searchPlaceholder" />
           </label>
           <label class="field">
-            <span>Принтер</span>
+            <span data-i18n="jobs.printer">Принтер</span>
             <select id="filter-printer">
-              <option value="0">Все принтеры</option>
+              <option value="0" data-i18n="printers.all">Все принтеры</option>
             </select>
           </label>
           <label class="field">
-            <span>Статус</span>
+            <span data-i18n="jobs.status">Статус</span>
             <select id="filter-status">
-              <option value="">Все статусы</option>
-              <option value="Completed">Завершено</option>
-              <option value="Failed">Ошибка</option>
-              <option value="Cancelled">Отменено</option>
-              <option value="Unknown">Неизвестно</option>
+              <option value="" data-i18n="jobs.statusAll">Все статусы</option>
+              <option value="Completed" data-i18n="jobStatus.Completed">Завершено</option>
+              <option value="Failed" data-i18n="jobStatus.Failed">Ошибка</option>
+              <option value="Cancelled" data-i18n="jobStatus.Cancelled">Отменено</option>
+              <option value="Unknown" data-i18n="jobStatus.Unknown">Неизвестно</option>
             </select>
           </label>
           <label class="field">
-            <span>С даты</span>
+            <span data-i18n="jobs.dateFrom">С даты</span>
             <input id="filter-from" type="date" />
           </label>
           <label class="field">
-            <span>По дату</span>
+            <span data-i18n="jobs.dateTo">По дату</span>
             <input id="filter-to" type="date" />
           </label>
           <div class="filters-actions">
-            <button class="btn btn-primary" type="submit">Найти</button>
-            <button id="btn-reset-filters" class="btn btn-ghost" type="button">Сбросить</button>
+            <button class="btn btn-primary" type="submit" data-i18n="button.find">Найти</button>
+            <button id="btn-reset-filters" class="btn btn-ghost" type="button" data-i18n="button.reset">Сбросить</button>
           </div>
         </form>
 
@@ -288,26 +297,26 @@
           <table class="data-table jobs-table">
             <thead>
               <tr>
-                <th>Дата и время</th>
-                <th>Документ</th>
-                <th>Пользователь</th>
-                <th>Принтер</th>
-                <th>Статус</th>
-                <th class="num">Страниц</th>
-                <th>Цвет</th>
-                <th class="num">Размер</th>
-                <th class="num">Время печати</th>
+                <th data-i18n="jobs.colDateTime">Дата и время</th>
+                <th data-i18n="jobs.colDocument">Документ</th>
+                <th data-i18n="jobs.colUser">Пользователь</th>
+                <th data-i18n="jobs.colPrinter">Принтер</th>
+                <th data-i18n="jobs.colStatus">Статус</th>
+                <th class="num" data-i18n="jobs.colPages">Страниц</th>
+                <th data-i18n="jobs.colColor">Цвет</th>
+                <th class="num" data-i18n="jobs.colSize">Размер</th>
+                <th class="num" data-i18n="jobs.colDuration">Время печати</th>
               </tr>
             </thead>
             <tbody id="jobs-body"></tbody>
           </table>
         </div>
-        <div id="jobs-empty" class="empty-state hidden">Заданий по выбранным фильтрам не найдено.</div>
+        <div id="jobs-empty" class="empty-state hidden" data-i18n="jobs.empty">Заданий по выбранным фильтрам не найдено.</div>
 
         <div class="pagination">
-          <button id="jobs-prev" class="btn btn-ghost" type="button">← Назад</button>
+          <button id="jobs-prev" class="btn btn-ghost" type="button" data-i18n="button.back">← Назад</button>
           <span id="jobs-page-info" class="page-info">—</span>
-          <button id="jobs-next" class="btn btn-ghost" type="button">Вперёд →</button>
+          <button id="jobs-next" class="btn btn-ghost" type="button" data-i18n="button.next">Вперёд →</button>
         </div>
       </section>
     </main>
@@ -324,99 +333,99 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="modal-head">
         <div>
-          <h2 id="settings-title">Настройки</h2>
-          <p class="modal-sub">Параметры запуска, уведомлений и сведения о файлах PrintStat</p>
+          <h2 id="settings-title" data-i18n="settings.title">Настройки</h2>
+          <p class="modal-sub" data-i18n="settings.subtitle">Параметры запуска, уведомлений и сведения о файлах PrintStat</p>
         </div>
-        <button id="btn-settings-close" class="btn btn-ghost btn-icon" type="button" aria-label="Закрыть настройки" title="Закрыть">
+        <button id="btn-settings-close" class="btn btn-ghost btn-icon" type="button" aria-label="Закрыть настройки" title="Закрыть" data-i18n-aria-label="settings.closeAria" data-i18n-title="button.close">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
       </div>
 
       <form id="settings-form" class="modal-body" novalidate>
-        <div id="settings-loading" class="settings-loading hidden" role="status">Загрузка настроек…</div>
+        <div id="settings-loading" class="settings-loading hidden" role="status" data-i18n="settings.loading">Загрузка настроек…</div>
         <div id="settings-error" class="form-error hidden" role="alert"></div>
 
         <fieldset class="settings-section">
-          <legend>Запуск и окно</legend>
+          <legend data-i18n="settings.sectionLaunch">Запуск и окно</legend>
           <label class="check-row">
             <input id="set-autostart" type="checkbox" />
             <span>
-              <strong>Запускать при входе в Windows</strong>
-              <small id="set-autostart-hint">Автозапуск через реестр текущего пользователя</small>
+              <strong data-i18n="settings.autostartTitle">Запускать при входе в Windows</strong>
+              <small id="set-autostart-hint" data-i18n="settings.autostartHint">Автозапуск через реестр текущего пользователя</small>
             </span>
           </label>
           <label class="check-row">
             <input id="set-tray-enabled" type="checkbox" />
             <span>
-              <strong>Значок в системном трее</strong>
-              <small>Показывать PrintStat в области уведомлений Windows</small>
+              <strong data-i18n="settings.trayTitle">Значок в системном трее</strong>
+              <small data-i18n="settings.trayHint">Показывать PrintStat в области уведомлений Windows</small>
             </span>
           </label>
           <label class="check-row">
             <input id="set-start-minimized" type="checkbox" />
             <span>
-              <strong>Запускать свёрнутым в трей</strong>
-              <small>Окно не открывается при старте, сбор статистики идёт в фоне</small>
+              <strong data-i18n="settings.minimizedTitle">Запускать свёрнутым в трей</strong>
+              <small data-i18n="settings.minimizedHint">Окно не открывается при старте, сбор статистики идёт в фоне</small>
             </span>
           </label>
           <label class="check-row">
             <input id="set-close-to-tray" type="checkbox" />
             <span>
-              <strong>Закрытие окна сворачивает в трей</strong>
-              <small>Кнопка закрытия скрывает окно, приложение продолжает работать</small>
+              <strong data-i18n="settings.closeToTrayTitle">Закрытие окна сворачивает в трей</strong>
+              <small data-i18n="settings.closeToTrayHint">Кнопка закрытия скрывает окно, приложение продолжает работать</small>
             </span>
           </label>
         </fieldset>
 
         <fieldset class="settings-section">
-          <legend>Мониторинг и уведомления</legend>
+          <legend data-i18n="settings.sectionMonitoring">Мониторинг и уведомления</legend>
           <label class="check-row">
             <input id="set-collector-auto" type="checkbox" />
             <span>
-              <strong>Автоматически начинать мониторинг при запуске</strong>
-              <small>Сбор статистики печати стартует сразу после открытия приложения</small>
+              <strong data-i18n="settings.autoMonitoringTitle">Автоматически начинать мониторинг при запуске</strong>
+              <small data-i18n="settings.autoMonitoringHint">Сбор статистики печати стартует сразу после открытия приложения</small>
             </span>
           </label>
           <label class="check-row">
             <input id="set-notifications" type="checkbox" />
             <span>
-              <strong>Показывать уведомления о событиях принтеров</strong>
-              <small>Низкий тонер, засор бумаги, ошибка и переход принтера в «Не в сети»</small>
+              <strong data-i18n="settings.notificationsTitle">Показывать уведомления о событиях принтеров</strong>
+              <small data-i18n="settings.notificationsHint">Низкий тонер, засор бумаги, ошибка и переход принтера в «Не в сети»</small>
             </span>
           </label>
         </fieldset>
 
         <fieldset class="settings-section">
-          <legend>Файлы и хранилище</legend>
+          <legend data-i18n="settings.sectionFiles">Файлы и хранилище</legend>
           <div class="meta-list">
             <div class="meta-row">
-              <span class="meta-label">Конфигурация</span>
+              <span class="meta-label" data-i18n="settings.configPath">Конфигурация</span>
               <span id="set-config-path" class="meta-value">—</span>
-              <button id="btn-open-config" class="btn btn-secondary btn-sm" type="button">Открыть папку</button>
+              <button id="btn-open-config" class="btn btn-secondary btn-sm" type="button" data-i18n="button.openFolder">Открыть папку</button>
             </div>
             <div class="meta-row">
-              <span class="meta-label">Папка данных</span>
+              <span class="meta-label" data-i18n="settings.dataDir">Папка данных</span>
               <span id="set-data-dir" class="meta-value">—</span>
-              <button id="btn-open-data" class="btn btn-secondary btn-sm" type="button">Открыть папку</button>
+              <button id="btn-open-data" class="btn btn-secondary btn-sm" type="button" data-i18n="button.openFolder">Открыть папку</button>
             </div>
             <div class="meta-row">
-              <span class="meta-label">Журнал</span>
+              <span class="meta-label" data-i18n="settings.logFile">Журнал</span>
               <span id="set-log-file" class="meta-value">—</span>
-              <button id="btn-open-log" class="btn btn-secondary btn-sm" type="button">Открыть папку</button>
+              <button id="btn-open-log" class="btn btn-secondary btn-sm" type="button" data-i18n="button.openFolder">Открыть папку</button>
             </div>
             <div class="meta-row">
-              <span class="meta-label">База данных</span>
+              <span class="meta-label" data-i18n="settings.database">База данных</span>
               <span id="set-db-info" class="meta-value">—</span>
               <span></span>
             </div>
           </div>
-          <p class="modal-note">Автозапуск и уведомления применяются сразу после сохранения. Настройки трея и автоматического старта мониторинга вступают в силу после перезапуска PrintStat.</p>
+          <p class="modal-note" data-i18n="settings.note">Автозапуск и уведомления применяются сразу после сохранения. Настройки трея и автоматического старта мониторинга вступают в силу после перезапуска PrintStat.</p>
         </fieldset>
       </form>
 
       <div class="modal-foot">
-        <button id="btn-settings-cancel" class="btn btn-secondary" type="button">Отмена</button>
-        <button id="btn-settings-save" class="btn btn-primary" type="submit" form="settings-form">Сохранить</button>
+        <button id="btn-settings-cancel" class="btn btn-secondary" type="button" data-i18n="button.cancel">Отмена</button>
+        <button id="btn-settings-save" class="btn btn-primary" type="submit" form="settings-form" data-i18n="button.save">Сохранить</button>
       </div>
     </div>
   </div>

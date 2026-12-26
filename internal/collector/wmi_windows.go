@@ -20,7 +20,7 @@ import (
 
 const (
 	queryPrinters      = "SELECT Name, PortName, DriverName, Default, Network, WorkOffline, PrinterStatus, DetectedErrorState FROM Win32_Printer"
-	queryPrintJobs     = "SELECT Name, JobId, Color FROM Win32_PrintJob"
+	queryPrintJobs     = "SELECT Name, JobId, Color, Owner FROM Win32_PrintJob"
 	querySpoolerQueues = "SELECT Name, Jobs, JobsSpooling, JobErrors, TotalJobsPrinted, TotalPagesPrinted FROM Win32_PerfFormattedData_Spooler_PrintQueue"
 
 	wbemNamespace = `root\CIMV2`
@@ -417,11 +417,17 @@ func (r *wmiRunner) pollPrintJobs() {
 			if printer == "" || id <= 0 {
 				return
 			}
-			color, known := parseColorValue(wmiString(obj, "Color"))
-			if !known {
+			color, colorKnown := parseColorValue(wmiString(obj, "Color"))
+			owner := wmiString(obj, "Owner")
+			if !colorKnown && owner == "" {
 				return
 			}
-			r.cache.putSpool(printer, id, color, now)
+			r.cache.putSpool(printer, id, spoolInfo{
+				IsColor:    color,
+				ColorKnown: colorKnown,
+				UserName:   owner,
+				ObservedAt: now,
+			})
 		})
 	})
 	if err != nil {

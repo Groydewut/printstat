@@ -16,7 +16,7 @@ import (
 //
 // Обогащение заданий (enrichCache) общее для подписки на Event Log (805→307)
 // и WMI-поллера Win32_PrintJob (Color).
-func runPlatform(ctx context.Context, cfg config.CollectorConfig, sink Sink, log zerolog.Logger, reg *printerRegistry) error {
+func runPlatform(ctx context.Context, cfg config.CollectorConfig, sink Sink, log zerolog.Logger, reg *printerRegistry, ev *eventLogManager) error {
 	cache := newEnrichCache()
 
 	var wg sync.WaitGroup
@@ -28,7 +28,7 @@ func runPlatform(ctx context.Context, cfg config.CollectorConfig, sink Sink, log
 		}()
 	}
 
-	start(func() { runEventLog(ctx, cfg.EventLog, sink, log, cache) })
+	start(func() { runEventLog(ctx, cfg.EventLog, sink, log, cache, ev) })
 	start(func() { runWMI(ctx, cfg, sink, log, reg, cache) })
 	if cfg.SNMP.Enabled {
 		start(func() { runSNMP(ctx, cfg.SNMP, reg, sink, log) })

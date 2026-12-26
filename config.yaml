@@ -43,14 +43,14 @@ collector:
   status_stale_after: "60s"      # нет ответа WMI дольше этого -> статус Unknown
   event_log:
     channel: "Microsoft-Windows-PrintService/Operational"
-    auto_enable: true            # включить канал, если он отключён (нужны права администратора)
+    auto_enable: true            # при старте один раз запросить UAC и включить канал, если он отключён
     completed_event_id: 307      # документ напечатан (страницы, размер, пользователь, принтер)
-    error_event_id: 372          # ошибка печати документа
+    error_event_id: 372          # ошибка печати документа; также слушаются 800/801 (старт) и 805 (копии/цвет)
     start_from: "now"            # now | oldest | bookmark (первый запуск без закладки: now/oldest)
     bookmark_file: "state/eventlog.bookmark"
     reconnect_delay: "2s"
   print_jobs:
-    enabled: true                # WMI-наблюдение за Win32_PrintJob: цвет, копии, старт задания
+    enabled: true                # WMI-наблюдение за Win32_PrintJob: цвет, Owner (fallback имени пользователя)
     poll_interval: "2s"          # период сверки активных заданий (в дополнение к событиям WMI)
   snmp:
     enabled: false               # опционально: точный уровень тонера/чернил сетевых принтеров

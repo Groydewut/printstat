@@ -1,28 +1,47 @@
 // Чистые функции форматирования и подготовки данных для UI PrintStat.
 // Не зависят от DOM и Wails, покрыты Node-тестами (frontend/test/util.test.mjs).
 
-const numberFormatter = new Intl.NumberFormat('ru-RU');
-const decimalFormatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-const dateTimeFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit', month: '2-digit', year: 'numeric',
-  hour: '2-digit', minute: '2-digit', second: '2-digit',
-});
-const fullDateFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit', month: '2-digit', year: 'numeric',
-});
-const dayMonthFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit', month: '2-digit',
-});
+import { getLang, getLocale, t } from './i18n.js';
+
+const formatterCache = new Map();
+
+function formatters() {
+  const locale = getLocale();
+  let f = formatterCache.get(locale);
+  if (!f) {
+    f = {
+      number: new Intl.NumberFormat(locale),
+      decimal: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
+      dateTime: new Intl.DateTimeFormat(locale, {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+      }),
+      fullDate: new Intl.DateTimeFormat(locale, {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+      }),
+      dayMonth: new Intl.DateTimeFormat(locale, {
+        day: '2-digit', month: '2-digit',
+      }),
+    };
+    formatterCache.set(locale, f);
+  }
+  return f;
+}
 
 export function formatNumber(value) {
   const n = Number(value);
-  return Number.isFinite(n) ? numberFormatter.format(n) : '0';
+  return Number.isFinite(n) ? formatters().number.format(n) : '0';
 }
+
+const BYTE_UNITS = {
+  ru: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'],
+  en: ['B', 'KB', 'MB', 'GB', 'TB'],
+};
 
 export function formatBytes(bytes) {
   const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return '0 Б';
-  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  if (!Number.isFinite(n) || n <= 0) return `0 ${BYTE_UNITS[getLang()][0]}`;
+  const units = BYTE_UNITS[getLang()];
   let value = n;
   let i = 0;
   while (value >= 1024 && i < units.length - 1) {
@@ -30,19 +49,25 @@ export function formatBytes(bytes) {
     i += 1;
   }
   const digits = i === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${decimalFormatter.format(Number(value.toFixed(digits)))} ${units[i]}`;
+  return `${formatters().decimal.format(Number(value.toFixed(digits)))} ${units[i]}`;
 }
+
+const DURATION_UNITS = {
+  ru: { ms: 'мс', s: 'с', min: 'мин' },
+  en: { ms: 'ms', s: 's', min: 'min' },
+};
 
 export function formatDuration(ms) {
   if (ms === null || ms === undefined || ms === '') return '—';
   const n = Number(ms);
   if (!Number.isFinite(n) || n < 0) return '—';
-  if (n < 1000) return `${Math.round(n)} мс`;
-  if (n < 60000) return `${decimalFormatter.format(n / 1000)} с`;
+  const u = DURATION_UNITS[getLang()];
+  if (n < 1000) return `${Math.round(n)} ${u.ms}`;
+  if (n < 60000) return `${formatters().decimal.format(n / 1000)} ${u.s}`;
   const totalSec = Math.round(n / 1000);
   const minutes = Math.floor(totalSec / 60);
   const seconds = totalSec % 60;
-  return seconds ? `${minutes} мин ${seconds} с` : `${minutes} мин`;
+  return seconds ? `${minutes} ${u.min} ${seconds} ${u.s}` : `${minutes} ${u.min}`;
 }
 
 export function startOfLocalDay(date) {
@@ -76,21 +101,21 @@ export function formatDateTime(value) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return dateTimeFormatter.format(date);
+  return formatters().dateTime.format(date);
 }
 
 export function formatFullDate(value) {
   if (!value) return '';
   const date = typeof value === 'string' ? (parseDateInput(value) ?? new Date(value)) : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return fullDateFormatter.format(date);
+  return formatters().fullDate.format(date);
 }
 
 export function formatChartDate(value) {
   if (!value) return '';
   const date = typeof value === 'string' ? (parseDateInput(value) ?? new Date(value)) : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return dayMonthFormatter.format(date);
+  return formatters().dayMonth.format(date);
 }
 
 export function clampPeriodDays(value) {
@@ -171,16 +196,6 @@ export function describeDBTarget(settings = {}) {
   return target || '—';
 }
 
-const PRINTER_STATUS_LABELS = {
-  Online: 'В сети',
-  Busy: 'Занят',
-  LowToner: 'Низкий тонер',
-  PaperJam: 'Засор бумаги',
-  Error: 'Ошибка',
-  Offline: 'Не в сети',
-  Unknown: 'Неизвестно',
-};
-
 const PRINTER_STATUS_CLASSES = {
   Online: 'ok',
   Busy: 'info',
@@ -191,13 +206,6 @@ const PRINTER_STATUS_CLASSES = {
   Unknown: 'muted',
 };
 
-const JOB_STATUS_LABELS = {
-  Completed: 'Завершено',
-  Failed: 'Ошибка',
-  Cancelled: 'Отменено',
-  Unknown: 'Неизвестно',
-};
-
 const JOB_STATUS_CLASSES = {
   Completed: 'ok',
   Failed: 'danger',
@@ -206,7 +214,10 @@ const JOB_STATUS_CLASSES = {
 };
 
 export function printerStatusLabel(status) {
-  return PRINTER_STATUS_LABELS[status] || status || 'Неизвестно';
+  const key = `printerStatus.${status}`;
+  const label = t(key);
+  if (label !== key) return label;
+  return status || t('status.unknown');
 }
 
 export function printerStatusClass(status) {
@@ -214,7 +225,10 @@ export function printerStatusClass(status) {
 }
 
 export function jobStatusLabel(status) {
-  return JOB_STATUS_LABELS[status] || status || 'Неизвестно';
+  const key = `jobStatus.${status}`;
+  const label = t(key);
+  if (label !== key) return label;
+  return status || t('status.unknown');
 }
 
 export function jobStatusClass(status) {

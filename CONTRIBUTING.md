@@ -20,7 +20,7 @@ go vet ./...
 go test ./... -race -count=1
 
 # Windows-сборка (на Windows или кросс-сборкой)
-wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.0"
+wails build -platform windows/amd64 -nosyncgomod -ldflags "-X main.version=0.1.1"
 ```
 
 На Linux с WebKitGTK 4.1 добавляйте тег `webkit2_41` к `go vet`/`go test`.

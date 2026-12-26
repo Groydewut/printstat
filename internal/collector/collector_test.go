@@ -220,7 +220,7 @@ func TestPrinterRegistry(t *testing.T) {
 
 func TestBuildEventQuery(t *testing.T) {
 	got := buildEventQuery(307, 372)
-	want := "*[System[(EventID=307 or EventID=372 or EventID=805)]]"
+	want := "*[System[(EventID=307 or EventID=372 or EventID=805 or EventID=800 or EventID=801)]]"
 	if got != want {
 		t.Fatalf("query = %q, want %q", got, want)
 	}

@@ -383,7 +383,7 @@ func TestEventProcessorColorFromSpoolWhenRenderColorUnknown(t *testing.T) {
 
 	ev805, _ := parseEventXML(event805ColorXML(""))
 	proc.handle(ev805)
-	cache.putSpool("HP LaserJet", 42, true, ev805.TimeCreated.Add(time.Second))
+	cache.putSpool("HP LaserJet", 42, spoolInfo{IsColor: true, ColorKnown: true, ObservedAt: ev805.TimeCreated.Add(time.Second)})
 
 	ev307, _ := parseEventXML(event307XML)
 	proc.handle(ev307)

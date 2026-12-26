@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 	"unsafe"
@@ -20,6 +20,8 @@ import (
 
 var (
 	modWevtapi                      = windows.NewLazySystemDLL("wevtapi.dll")
+	modShell32                      = windows.NewLazySystemDLL("shell32.dll")
+	procShellExecuteExW             = modShell32.NewProc("ShellExecuteExW")
 	procEvtSubscribe                = modWevtapi.NewProc("EvtSubscribe")
 	procEvtNext                     = modWevtapi.NewProc("EvtNext")
 	procEvtRender                   = modWevtapi.NewProc("EvtRender")
@@ -35,15 +37,21 @@ const (
 	evtSubscribeStartAfterBookmark  = 3
 	evtRenderEventXml               = 1
 	evtChannelConfigEnabled         = 0 // EVT_CHANNEL_CONFIG_PROPERTY_ID.EvtChannelConfigEnabled
-	evtVarTypeBoolean               = 13
 	eventBatchSize                  = 64
 	signalWaitMillis                = 500
 	waitTimeout                     = 258 // WAIT_TIMEOUT
+	channelCheckInterval            = 3 * time.Second
+
+	seeMaskNoCloseProcess = 0x00000040
+	seeMaskFlagNoUI       = 0x00000400
+	swHide                = 0
 )
 
-// channelEnabled читает свойство EvtChannelConfigEnabled через wevtapi.
-// EVT_VARIANT на amd64: Type (uint32) @0, union @8, Count @16, размер 24.
-func channelEnabled(channel string) (bool, error) {
+// errChannelDisabled — журнал был отключён во время активной подписки.
+var errChannelDisabled = errors.New("event log channel is disabled")
+
+// queryChannelEnabled читает свойство EvtChannelConfigEnabled через wevtapi.
+func queryChannelEnabled(channel string) (bool, error) {
 	chPtr, err := syscall.UTF16PtrFromString(channel)
 	if err != nil {
 		return false, err
@@ -54,52 +62,125 @@ func channelEnabled(channel string) (bool, error) {
 	}
 	defer procEvtClose.Call(h)
 
-	var buf [16]uint32 // 64 байта — с запасом под EVT_VARIANT
+	var buf [64]byte
 	var used uint32
 	r, _, callErr := procEvtGetChannelConfigProperty.Call(
 		h, evtChannelConfigEnabled, 0,
-		uintptr(len(buf)*4), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)),
+		uintptr(len(buf)), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)),
 	)
 	if r == 0 {
 		return false, callErr
 	}
-	if buf[0] != evtVarTypeBoolean {
-		return false, fmt.Errorf("unexpected EVT_VARIANT type %d", buf[0])
-	}
-	return buf[2] != 0, nil
+	return parseBoolVariant(buf[:], used)
 }
 
-// ensureChannelEnabled включает журнал PrintService, если он отключён.
-// Для включения нужны права администратора; ошибка не фатальна.
-func ensureChannelEnabled(ctx context.Context, cfg config.EventLogConfig, log zerolog.Logger) {
-	enabled, err := channelEnabled(cfg.Channel)
-	if err == nil && enabled {
-		return
+// shellExecuteInfo — SHELLEXECUTEINFOW (упаковка совпадает с Windows SDK).
+type shellExecuteInfo struct {
+	cbSize       uint32
+	fMask        uint32
+	hwnd         windows.Handle
+	lpVerb       *uint16
+	lpFile       *uint16
+	lpParameters *uint16
+	lpDirectory  *uint16
+	nShow        int32
+	hInstApp     windows.Handle
+	lpIDList     uintptr
+	lpClass      *uint16
+	hkeyClass    windows.Handle
+	dwHotKey     uint32
+	hIcon        windows.Handle
+	hProcess     windows.Handle
+}
+
+// requestChannelEnable запускает wevtutil sl <channel> /e:true через UAC
+// (ShellExecuteExW verb=runas) и ждёт завершения процесса.
+func requestChannelEnable(ctx context.Context, channel string) error {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	if !cfg.AutoEnable {
-		if err != nil {
-			log.Debug().Err(err).Str("channel", cfg.Channel).Msg("eventlog: не удалось проверить состояние журнала")
+	sysDir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return fmt.Errorf("GetSystemDirectory: %w", err)
+	}
+	exePath := filepath.Join(sysDir, "wevtutil.exe")
+
+	verbPtr, err := syscall.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
+	}
+	filePtr, err := syscall.UTF16PtrFromString(exePath)
+	if err != nil {
+		return err
+	}
+	params := "sl " + windows.EscapeArg(channel) + " /e:true"
+	paramsPtr, err := syscall.UTF16PtrFromString(params)
+	if err != nil {
+		return err
+	}
+
+	info := shellExecuteInfo{
+		cbSize:       uint32(unsafe.Sizeof(shellExecuteInfo{})),
+		fMask:        seeMaskNoCloseProcess | seeMaskFlagNoUI,
+		lpVerb:       verbPtr,
+		lpFile:       filePtr,
+		lpParameters: paramsPtr,
+		nShow:        swHide,
+	}
+	r, _, callErr := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
+	if r == 0 {
+		if errors.Is(callErr, windows.ERROR_CANCELLED) {
+			return fmt.Errorf("%w: %v", errEventLogCancelled, callErr)
 		}
-		return
+		return fmt.Errorf("ShellExecuteExW(runas): %w", callErr)
 	}
-	cmd := exec.CommandContext(ctx, "wevtutil.exe", "sl", cfg.Channel, "/e:true")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-	out, cmdErr := cmd.CombinedOutput()
-	if cmdErr != nil {
-		log.Warn().Err(cmdErr).Str("channel", cfg.Channel).
-			Str("output", string(out)).
-			Msg("eventlog: не удалось включить журнал (нужны права администратора)")
-		return
+	if info.hProcess == 0 {
+		return errors.New("ShellExecuteExW: process handle is empty")
 	}
-	log.Info().Str("channel", cfg.Channel).Msg("eventlog: журнал включён")
+	defer windows.CloseHandle(info.hProcess)
+
+	for {
+		res, waitErr := windows.WaitForSingleObject(info.hProcess, 200)
+		if waitErr != nil {
+			return fmt.Errorf("WaitForSingleObject: %w", waitErr)
+		}
+		if res == windows.WAIT_OBJECT_0 {
+			break
+		}
+		if res != waitTimeout {
+			return fmt.Errorf("WaitForSingleObject: unexpected result %#x", res)
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+
+	var exitCode uint32
+	if err := windows.GetExitCodeProcess(info.hProcess, &exitCode); err != nil {
+		return fmt.Errorf("GetExitCodeProcess: %w", err)
+	}
+	if exitCode != 0 {
+		return fmt.Errorf("wevtutil sl %s /e:true завершился с кодом %d", channel, exitCode)
+	}
+	return nil
 }
 
-// runEventLog — цикл подписки на журнал с переподключением.
-// cache — общий кэш обогащения (805→307, Win32_PrintJob→307).
-func runEventLog(ctx context.Context, cfg config.EventLogConfig, sink Sink, log zerolog.Logger, cache *enrichCache) {
+// runEventLog — цикл подписки на журнал с переподключением и контролем
+// состояния канала. cache — общий кэш обогащения (800/801/805→307, WMI→307).
+func runEventLog(ctx context.Context, cfg config.EventLogConfig, sink Sink, log zerolog.Logger, cache *enrichCache, mgr *eventLogManager) {
 	log = log.With().Str("source", "eventlog").Logger()
 
-	ensureChannelEnabled(ctx, cfg, log)
+	if mgr != nil {
+		if mgr.claimAutoAttempt() {
+			if err := mgr.Enable(ctx, true); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Bool("auto", true).Str("channel", cfg.Channel).
+					Msg("eventlog: не удалось включить журнал")
+			}
+		} else if _, err := mgr.Check(); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Str("channel", cfg.Channel).
+				Msg("eventlog: не удалось проверить состояние журнала")
+		}
+	}
 
 	var lastRecordID int64
 	if cfg.StartFrom == "bookmark" {
@@ -125,13 +206,38 @@ func runEventLog(ctx context.Context, cfg config.EventLogConfig, sink Sink, log 
 	limiter := newLogLimiter(time.Minute)
 
 	for ctx.Err() == nil {
-		err := subscribeOnce(ctx, cfg, proc, log, &lastRecordID)
+		if mgr != nil {
+			enabled, err := mgr.Check()
+			if err != nil {
+				now := time.Now()
+				if ok, suppressed := limiter.allow("check:"+err.Error(), now); ok {
+					ev := log.Warn().Err(err).Str("channel", cfg.Channel).Dur("retry_in", cfg.ReconnectDelay)
+					if suppressed > 0 {
+						ev = ev.Int("suppressed", suppressed)
+					}
+					ev.Msg("eventlog: не удалось проверить состояние журнала")
+				}
+			} else if !enabled {
+				// Журнал отключён: не создаём подписку и не пишем «подписка активна»;
+				// ждём включения (кнопкой в UI или вручную) и перепроверяем канал.
+				if !mgr.wait(ctx, cfg.ReconnectDelay) {
+					return
+				}
+				continue
+			}
+		}
+
+		err := subscribeOnce(ctx, cfg, proc, log, &lastRecordID, mgr)
 		if ctx.Err() != nil {
 			return
 		}
 		if err == nil {
 			// Штатное завершение (например, отмена контекста).
 			return
+		}
+		if errors.Is(err, errChannelDisabled) {
+			log.Info().Str("channel", cfg.Channel).Msg("eventlog: журнал отключён, подписка приостановлена")
+			continue
 		}
 		now := time.Now()
 		if ok, suppressed := limiter.allow(err.Error(), now); ok {
@@ -150,7 +256,7 @@ func runEventLog(ctx context.Context, cfg config.EventLogConfig, sink Sink, log 
 // subscribeOnce создаёт pull-подписку EvtSubscribe и читает события до ошибки
 // или отмены ctx. lastRecordID обновляется по мере обработки и используется
 // для переподключения/сохранения закладки.
-func subscribeOnce(ctx context.Context, cfg config.EventLogConfig, proc *eventProcessor, log zerolog.Logger, lastRecordID *int64) error {
+func subscribeOnce(ctx context.Context, cfg config.EventLogConfig, proc *eventProcessor, log zerolog.Logger, lastRecordID *int64, mgr *eventLogManager) error {
 	query := buildEventQuery(cfg.CompletedEventID, cfg.ErrorEventID)
 	chPtr, err := syscall.UTF16PtrFromString(cfg.Channel)
 	if err != nil {
@@ -206,6 +312,10 @@ func subscribeOnce(ctx context.Context, cfg config.EventLogConfig, proc *eventPr
 	}
 	defer procEvtClose.Call(sub)
 
+	if mgr != nil {
+		mgr.setSubscribed(true)
+		defer mgr.setSubscribed(false)
+	}
 	log.Info().Str("channel", cfg.Channel).Str("start_from", cfg.StartFrom).Msg("eventlog: подписка активна")
 
 	var batch [eventBatchSize]uintptr
@@ -263,6 +373,7 @@ func subscribeOnce(ctx context.Context, cfg config.EventLogConfig, proc *eventPr
 	if err := drain(); err != nil {
 		return err
 	}
+	lastCheck := time.Now()
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -272,6 +383,12 @@ func subscribeOnce(ctx context.Context, cfg config.EventLogConfig, proc *eventPr
 			return fmt.Errorf("WaitForSingleObject: %w", waitErr)
 		}
 		if waitRes == waitTimeout {
+			if mgr != nil && time.Since(lastCheck) >= channelCheckInterval {
+				lastCheck = time.Now()
+				if enabled, err := mgr.Check(); err == nil && !enabled {
+					return errChannelDisabled
+				}
+			}
 			continue
 		}
 		if waitRes != windows.WAIT_OBJECT_0 {

@@ -377,6 +377,12 @@ export namespace app {
 	    spilled: number;
 	    dropped: number;
 	    spill_pending_bytes: number;
+	    event_log_channel: string;
+	    event_log_enabled: boolean;
+	    event_log_known: boolean;
+	    event_log_auto_enable: boolean;
+	    event_log_subscribed: boolean;
+	    event_log_error: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new StatusDTO(source);
@@ -393,6 +399,12 @@ export namespace app {
 	        this.spilled = source["spilled"];
 	        this.dropped = source["dropped"];
 	        this.spill_pending_bytes = source["spill_pending_bytes"];
+	        this.event_log_channel = source["event_log_channel"];
+	        this.event_log_enabled = source["event_log_enabled"];
+	        this.event_log_known = source["event_log_known"];
+	        this.event_log_auto_enable = source["event_log_auto_enable"];
+	        this.event_log_subscribed = source["event_log_subscribed"];
+	        this.event_log_error = source["event_log_error"];
 	    }
 	}
 	export class UserStatDTO {

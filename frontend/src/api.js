@@ -50,6 +50,7 @@ export const api = {
   pauseMonitoring: () => invoke('PauseMonitoring'),
   resumeMonitoring: () => invoke('ResumeMonitoring'),
   toggleMonitoring: () => invoke('ToggleMonitoring'),
+  enableEventLog: () => invoke('EnableEventLog'),
   getSettings: () => invoke('GetSettings'),
   saveSettings: (update) => invoke('SaveSettings', update),
   openDataDir: () => invoke('OpenDataDir'),
